@@ -1,19 +1,59 @@
 import streamlit as st
 import pandas as pd
 
-conn = st.connection("supabase_db", type="sql")
 
-st.title("👥 부원 명단 관리")
+st.set_page_config(
+    page_title="ASBO Members",
+    page_icon="👥",
+    layout="wide"
+)
 
-# 1. 부원 목록 조회
-st.subheader("현재 등록된 부원")
-df_members = conn.query("SELECT id, name, student_id, role, pastry_score, bakery_score FROM members;", ttl=0)
-st.dataframe(df_members, use_container_width=True)
+st.title("부원 정보 조회")
 
-# 2. 대량 등록 (CSV) [cite: 4]
-st.subheader("신규 부원 일괄 등록")
-file_mem = st.file_uploader("부원 명단 CSV 업로드", type="csv")
-if file_mem and st.button("DB에 저장"):
-    df = pd.read_csv(file_mem)
-    # 여기에 INSERT 쿼리 로직 (앞서 설명한 방식과 동일)
-    st.success(f"{len(df)}명의 부원이 등록되었습니다.")
+
+@st.cache_resource
+def get_connection():
+    return st.connection("supabase_db", type="sql")
+
+
+def load_members():
+    query = """
+        SELECT
+            name,
+            student_id,
+            role,
+            pastry_score,
+            bakery_score
+        FROM members
+        ORDER BY name;
+    """
+
+    try:
+        conn = get_connection()
+        return conn.query(query, ttl=0)
+    except Exception:
+        st.error("부원 데이터를 불러오는 중 오류가 발생했습니다.")
+        return pd.DataFrame()
+
+
+members_df = load_members()
+
+members_df = members_df.rename(
+    columns={
+        "name": "이름",
+        "student_id": "학번",
+        "role": "역할",
+        "pastry_score": "제과 숙련도",
+        "bakery_score": "제빵 숙련도"
+    }
+)#컬럼명 한국어로 수정 과정
+
+
+if members_df.empty:
+    st.info("조회된 데이터가 없습니다.")
+else:
+    st.dataframe(
+        members_df,
+        use_container_width=True,
+        hide_index=True
+    )

@@ -1,20 +1,23 @@
 import streamlit as st
 
-conn = st.connection("supabase_db", type="sql")
 
-st.title("🤖 베이킹 세션 및 AI 팀 구성")
+st.set_page_config(
+    page_title="ASBO Sessions",
+    page_icon="🗓️",
+    layout="wide"
+)
 
-# 1. 세션 생성 및 메뉴 선택
-st.subheader("세션 기획")
-menu = st.selectbox("오늘의 메뉴 선택", ["휘낭시에", "소금빵", "애플파이"]) # Recipes 테이블 연동
+st.title("세션 이력 조회")
 
-# 2. AI 팀 구성 (Gemini API 연동 포인트) [cite: 36]
-if st.button("Gemini 기반 팀 구성 시작"):
-    st.write("부원 숙련도와 메뉴 경험을 분석 중...")
-    # API 호출 후 결과를 team_json으로 저장하는 로직
-    st.success("최적의 팀 구성이 완료되었습니다!")
+st.info(
+    "세션 이력 조회 페이지의 기본 뼈대 화면이다. "
+    "이번 단계에서는 화면 전환 흐름 확인을 목표로 하며, "
+    "세션 관련 테이블 조회 기능은 추후 세부 구현 단계에서 추가한다."
+)
 
-# 3. 세션 마감 및 재고 차감 [cite: 19]
-if st.button("세션 종료 (재고 자동 차감)"):
-    # FEFO 로직에 따른 stock_batches 차감 실행
-    st.warning("실제 사용량에 맞춰 재고가 업데이트되었습니다.")
+st.subheader("추후 구현 예정 항목")
+
+st.write("정기 베이킹 세션 이력 조회")
+st.write("세션별 참여 부원 조회")
+st.write("세션별 사용 재료 조회")
+st.write("세션별 예산 사용 내역 조회")
