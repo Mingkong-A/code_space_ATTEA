@@ -53,7 +53,12 @@ def load_stock_batches():
             im.name AS ingredient_name,
             im.unit,
             sb.expiration_date,
-            sb.current_quantity
+            sb.current_quantity,
+            CASE
+                WHEN sb.expiration_date < CURRENT_DATE THEN '유통기한 지남'
+                WHEN sb.expiration_date BETWEEN CURRENT_DATE AND CURRENT_DATE + INTERVAL '7 days' THEN '임박'
+                ELSE '정상'
+            END AS expiration_status
         FROM stock_batches sb
         LEFT JOIN ingredient_master im
             ON sb.ingredient_id = im.id
@@ -103,9 +108,10 @@ stock_df = stock_df.rename(
         "ingredient_name": "재료명",
         "unit": "단위",
         "expiration_date": "유통기한",
-        "current_quantity": "현재 수량"
+        "current_quantity": "현재 수량",
+        "expiration_status": "유통기한 상태"
     }
-)## 컬럼명 한국어 변경
+)
 
 if stock_df.empty:
     st.info("조회된 데이터가 없습니다.")

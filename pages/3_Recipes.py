@@ -9,7 +9,10 @@ st.set_page_config(
 )
 
 st.title("레시피 마스터 조회")
-
+st.write(
+    "동아리 정기 베이킹에서 사용할 수 있는 레시피 마스터 데이터를 조회하는 페이지이다. "
+    "현재 단계에서는 recipes 테이블의 레시피명, 분류, 기준 생산 수량을 표 형태로 표시한다."
+)
 
 @st.cache_resource
 def get_connection():
