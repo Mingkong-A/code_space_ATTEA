@@ -1,5 +1,6 @@
 import streamlit as st
-import pandas as pd
+
+from db_utils import run_query
 
 
 st.set_page_config(
@@ -9,20 +10,6 @@ st.set_page_config(
 )
 
 st.title("재료 마스터 및 재고 배치 조회")
-
-
-@st.cache_resource
-def get_connection():
-    return st.connection("supabase_db", type="sql")
-
-
-def run_query(query: str, error_message: str):
-    try:
-        conn = get_connection()
-        return conn.query(query, ttl=0)
-    except Exception:
-        st.error(error_message)
-        return pd.DataFrame()
 
 
 def load_ingredient_master():
