@@ -1,14 +1,11 @@
-import streamlit as st
-<<<<<<< HEAD
-import pandas as pd
-from sqlalchemy import text
 from datetime import date
 
-from ui_style import apply_custom_style, page_header, section_title
-=======
+import pandas as pd
+import streamlit as st
+from sqlalchemy import text
 
-from db_utils import run_query
->>>>>>> dd3c157f8fe06bb877885606463567ad9f39f7ac
+from db_utils import get_connection, run_query
+from ui_style import apply_custom_style, page_header, section_title
 
 
 st.set_page_config(
