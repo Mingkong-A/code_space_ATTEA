@@ -77,6 +77,72 @@ def load_recipes():
     return run_query(query, "레시피 데이터를 불러오는 중 오류가 발생했습니다.")
 
 
+def load_required_ingredients(session_id: int):
+    session_id = int(session_id)
+    query = f"""
+        WITH required_ingredients AS (
+            SELECT
+                ri.ingredient_id,
+                SUM(
+                    ri.required_quantity
+                    * (
+                        sr.target_quantity::numeric
+                        / NULLIF(r.base_unit_count, 0)
+                    )
+                ) AS required_quantity
+            FROM session_recipes sr
+            JOIN recipes r
+                ON sr.recipe_id = r.id
+            JOIN recipe_ingredients ri
+                ON sr.recipe_id = ri.recipe_id
+            WHERE sr.session_id = {session_id}
+            GROUP BY ri.ingredient_id
+        ),
+        current_stock AS (
+            SELECT
+                ingredient_id,
+                SUM(current_quantity) AS current_stock_quantity
+            FROM stock_batches
+            GROUP BY ingredient_id
+        )
+        SELECT
+            im.name AS ingredient_name,
+            required.required_quantity,
+            im.unit,
+            COALESCE(stock.current_stock_quantity, 0) AS current_stock_quantity,
+            GREATEST(
+                required.required_quantity
+                - COALESCE(stock.current_stock_quantity, 0),
+                0
+            ) AS shortage_quantity,
+            CASE
+                WHEN COALESCE(stock.current_stock_quantity, 0)
+                    >= required.required_quantity
+                THEN 'sufficient'
+                ELSE 'shortage'
+            END AS stock_status,
+            COALESCE(required.required_quantity * im.unit_price, 0)
+                AS estimated_cost
+        FROM required_ingredients required
+        JOIN ingredient_master im
+            ON required.ingredient_id = im.id
+        LEFT JOIN current_stock stock
+            ON required.ingredient_id = stock.ingredient_id
+        ORDER BY
+            CASE
+                WHEN COALESCE(stock.current_stock_quantity, 0)
+                    >= required.required_quantity
+                THEN 1
+                ELSE 0
+            END,
+            im.name;
+    """
+    return run_query(
+        query,
+        "세션 필요 재료를 계산하는 중 오류가 발생했습니다.",
+    )
+
+
 def update_session(session_id, session_date, title, status, memo):
     query = text("""
         UPDATE baking_sessions
@@ -521,5 +587,71 @@ def show_session_detail(session_id: int):
                         "세션 레시피가 제거되었습니다."
                     )
                     st.rerun()
+
+
+    st.divider()
+    section_title("필요 재료 요약")
+
+    required_ingredients_df = load_required_ingredients(session_id)
+
+    if session_recipes_df.empty:
+        st.info("필요 재료를 계산하려면 먼저 세션 레시피를 등록해 주세요.")
+    elif required_ingredients_df.empty:
+        st.info("등록된 세션 레시피에 필요한 재료 정보가 없습니다.")
+    else:
+        ingredient_summary_df = required_ingredients_df.copy()
+        ingredient_summary_df["stock_status"] = ingredient_summary_df[
+            "stock_status"
+        ].map(
+            {
+                "sufficient": "충분",
+                "shortage": "부족",
+            }
+        )
+        ingredient_summary_df = ingredient_summary_df.rename(
+            columns={
+                "ingredient_name": "재료명",
+                "required_quantity": "필요 수량",
+                "unit": "단위",
+                "current_stock_quantity": "현재 재고 수량",
+                "shortage_quantity": "부족 수량",
+                "stock_status": "재고 상태",
+                "estimated_cost": "예상 비용",
+            }
+        )
+
+        st.dataframe(
+            ingredient_summary_df,
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                "필요 수량": st.column_config.NumberColumn(format="%.2f"),
+                "현재 재고 수량": st.column_config.NumberColumn(format="%.2f"),
+                "부족 수량": st.column_config.NumberColumn(format="%.2f"),
+                "예상 비용": st.column_config.NumberColumn(
+                    format="₩ %.0f",
+                ),
+            },
+        )
+
+        shortage_count = int(
+            (required_ingredients_df["stock_status"] == "shortage").sum()
+        )
+        total_estimated_cost = required_ingredients_df[
+            "estimated_cost"
+        ].sum()
+
+        metric_col1, metric_col2 = st.columns(2)
+        with metric_col1:
+            st.metric("부족 재료", f"{shortage_count}개")
+        with metric_col2:
+            st.metric("총 예상 재료비", f"{total_estimated_cost:,.0f}원")
+
+        if shortage_count > 0:
+            st.warning(
+                f"현재 재고가 부족한 재료가 {shortage_count}개 있습니다."
+            )
+        else:
+            st.success("현재 재고로 필요한 재료를 모두 충당할 수 있습니다.")
 
     st.info("현재 단계에서는 세션 레시피 등록만 관리하며 재고는 자동 차감하지 않습니다.")
