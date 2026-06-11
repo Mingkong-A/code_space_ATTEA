@@ -220,7 +220,7 @@ else:
                     step=1.0
                 )
 
-            submitted_add_stock = st.form_submit_button("재고 등록")
+            submitted_add_stock = st.form_submit_button("재고 등록", type="primary")
 
             if submitted_add_stock:
                 is_success = add_stock_batch(
@@ -270,7 +270,7 @@ else:
                         step=1.0
                     )
 
-                submitted_update_stock = st.form_submit_button("재고 수정")
+                submitted_update_stock = st.form_submit_button("재고 수정", type="primary")
 
                 if submitted_update_stock:
                     is_success = update_stock_batch(
