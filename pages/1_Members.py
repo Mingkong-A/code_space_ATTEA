@@ -158,7 +158,7 @@ with st.expander("부원 추가하기", expanded=False):
                 step=1.0
             )
 
-        submitted = st.form_submit_button("부원 등록")
+        submitted = st.form_submit_button("부원 등록", type="primary")
 
         if submitted:
             name = name.strip()
