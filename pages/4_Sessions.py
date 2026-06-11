@@ -31,7 +31,7 @@ def load_sessions():
             bs.session_date,
             bs.title,
             bs.status,
-            bs.notes,
+            bs.memo,
             COALESCE(sm.member_count, 0) AS member_count,
             COALESCE(sr.recipe_count, 0) AS recipe_count
         FROM baking_sessions bs
@@ -53,10 +53,10 @@ def load_sessions():
     )
 
 
-def add_session(session_date, title, status, notes):
+def add_session(session_date, title, status, memo):
     query = text("""
-        INSERT INTO baking_sessions (session_date, title, status, notes)
-        VALUES (:session_date, :title, :status, :notes);
+        INSERT INTO baking_sessions (session_date, title, status, memo)
+        VALUES (:session_date, :title, :status, :memo);
     """)
 
     try:
@@ -68,7 +68,7 @@ def add_session(session_date, title, status, notes):
                     "session_date": session_date,
                     "title": title,
                     "status": status,
-                    "notes": notes,
+                    "memo": memo,
                 },
             )
             session.commit()
@@ -114,7 +114,7 @@ else:
 
             with form_col2:
                 new_title = st.text_input("세션명")
-                new_notes = st.text_area("메모")
+                new_memo = st.text_area("메모")
 
             submitted_session = st.form_submit_button("세션 등록")
 
@@ -125,7 +125,7 @@ else:
                     session_date=new_session_date,
                     title=new_title.strip(),
                     status=new_status,
-                    notes=new_notes.strip(),
+                    memo=new_memo.strip(),
                 ):
                     st.session_state["session_add_success"] = (
                         "새 베이킹 세션이 등록되었습니다."
