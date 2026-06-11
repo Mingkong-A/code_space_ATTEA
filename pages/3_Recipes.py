@@ -125,7 +125,7 @@ else:
                     value="개"
                 )
 
-            submitted_add_recipe = st.form_submit_button("레시피 추가")
+            submitted_add_recipe = st.form_submit_button("레시피 추가", type="primary")
 
             if submitted_add_recipe:
                 if not recipe_name.strip():
