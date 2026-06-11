@@ -6,7 +6,7 @@ from sqlalchemy import text
 
 from db_utils import get_connection, run_query
 from session_detail.session_detail import show_session_detail
-from ui_style import apply_custom_style, page_header, section_title
+from ui_style import apply_custom_style, page_header, render_top_nav, section_title
 
 
 st.set_page_config(
@@ -16,6 +16,7 @@ st.set_page_config(
 )
 
 apply_custom_style()
+render_top_nav("Sessions")
 
 STATUS_LABELS = {
     "planned": "예정",
