@@ -2,7 +2,16 @@ import streamlit as st
 import pandas as pd
 from sqlalchemy import text
 
-from ui_style import page_header, section_title
+from ui_style import danger_notice, page_header, section_title
+
+
+RECIPE_CATEGORY_LABELS = {
+    "bread": "빵",
+    "pastry": "페이스트리",
+    "cookie": "쿠키",
+    "cake": "케이크",
+    "etc": "기타",
+}
 
 
 @st.cache_resource
@@ -224,7 +233,7 @@ def show_recipe_detail(recipe_id: int):
 
         st.error("선택한 레시피 정보가 존재하지 않습니다.")
 
-        if st.button("레시피 목록으로 돌아가기"):
+        if st.button("레시피 목록으로 이동"):
             st.session_state["selected_recipe_id"] = None
             st.rerun()
 
@@ -234,10 +243,10 @@ def show_recipe_detail(recipe_id: int):
 
     page_header(
         f"{recipe['name']} 상세 정보",
-        "선택한 레시피의 기본 정보와 필요한 재료 목록, 예상 재료 비용을 확인하고 수정하는 화면이다."
+        "레시피 기본 정보, 필요 재료와 예상 재료 비용을 확인하고 관리합니다."
     )
 
-    if st.button("레시피 목록으로 돌아가기"):
+    if st.button("레시피 목록으로 이동"):
         st.session_state["selected_recipe_id"] = None
         st.rerun()
 
@@ -255,7 +264,7 @@ def show_recipe_detail(recipe_id: int):
     info_col1, info_col2, info_col3, info_col4 = st.columns(4)
 
     with info_col1:
-        st.metric("분류", recipe["category"])
+        st.metric("분류", RECIPE_CATEGORY_LABELS.get(recipe["category"], recipe["category"]))
 
     with info_col2:
         st.metric("기준 생산 수량", f"{recipe['base_unit_count']}{recipe['unit_type']}")
@@ -408,8 +417,8 @@ def show_recipe_detail(recipe_id: int):
     )
 
     st.info(
-        "필요 수량은 재료 마스터의 단위 기준으로 계산된다. "
-        "예를 들어 단위가 100g이고 필요 수량이 5이면 500g이 필요하다는 의미이다."
+        "필요 수량은 재료 마스터의 단위를 기준으로 계산합니다. "
+        "예를 들어 단위가 100g이고 필요 수량이 5이면 총 500g이 필요합니다."
     )
 
     st.divider()
@@ -473,14 +482,17 @@ def show_recipe_detail(recipe_id: int):
                         st.success("필요 재료 정보가 수정되었습니다.")
                         st.rerun()
 
-        st.warning("필요 재료를 삭제하면 해당 레시피에서 이 재료 정보가 제거됩니다.")
+        danger_notice(
+            "필요 재료 삭제",
+            "선택한 재료를 이 레시피에서 제거합니다. 삭제한 정보는 복구하기 어렵습니다.",
+        )
 
         confirm_delete = st.checkbox(
             "위 필요 재료를 삭제하는 것에 동의합니다.",
             key=f"confirm_delete_recipe_ingredient_{selected_recipe_ingredient_id}"
         )
 
-        if st.button("필요 재료 삭제", disabled=not confirm_delete):
+        if st.button("선택한 필요 재료 삭제", disabled=not confirm_delete):
             is_success = delete_recipe_ingredient(selected_recipe_ingredient_id)
 
             if is_success:
