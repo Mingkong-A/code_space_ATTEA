@@ -117,7 +117,7 @@ else:
                 new_title = st.text_input("세션명")
                 new_memo = st.text_area("메모")
 
-            submitted_session = st.form_submit_button("세션 등록")
+            submitted_session = st.form_submit_button("세션 등록", type="primary")
 
             if submitted_session:
                 if not new_title.strip():
