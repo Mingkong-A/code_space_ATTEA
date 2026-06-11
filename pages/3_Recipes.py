@@ -14,6 +14,14 @@ st.set_page_config(
 
 apply_custom_style()
 
+RECIPE_CATEGORY_LABELS = {
+    "bread": "빵",
+    "pastry": "페이스트리",
+    "cookie": "쿠키",
+    "cake": "케이크",
+    "etc": "기타",
+}
+
 
 def load_recipes():
     query = """
@@ -85,7 +93,7 @@ if selected_recipe_id is not None:
 else:
     page_header(
         "레시피 마스터 관리",
-        "ATTEA 정기 베이킹에서 사용할 레시피를 조회하고, 각 레시피의 상세 재료 정보를 확인하는 페이지이다."
+        "ATTEA 베이킹 레시피와 기준 생산량, 필요 재료 정보를 관리합니다."
     )
 
     section_title("신규 레시피 추가")
@@ -96,7 +104,8 @@ else:
 
             recipe_category = st.selectbox(
                 "분류",
-                ["bread", "pastry", "cookie", "cake", "etc"]
+                ["bread", "pastry", "cookie", "cake", "etc"],
+                format_func=lambda category: RECIPE_CATEGORY_LABELS[category],
             )
 
             form_col1, form_col2 = st.columns(2)
@@ -142,7 +151,7 @@ else:
         st.info("조회된 레시피 데이터가 없습니다.")
 
     else:
-        section_title("레시피 요약")
+        section_title("레시피 현황")
 
         total_recipes = len(recipes_df)
         category_count = recipes_df["category"].nunique()
@@ -161,7 +170,7 @@ else:
 
         st.divider()
 
-        section_title("레시피 조회 조건")
+        section_title("레시피 필터")
 
         filter_col1, filter_col2 = st.columns(2)
 
@@ -170,7 +179,11 @@ else:
             selected_categories = st.multiselect(
                 "레시피 분류 필터",
                 options=category_options,
-                default=category_options
+                default=category_options,
+                format_func=lambda category: RECIPE_CATEGORY_LABELS.get(
+                    category,
+                    category,
+                ),
             )
 
         with filter_col2:
@@ -231,7 +244,7 @@ else:
                     st.write(row["name"])
 
                 with col2:
-                    st.write(row["category"])
+                    st.write(RECIPE_CATEGORY_LABELS.get(row["category"], row["category"]))
 
                 with col3:
                     st.write(row["base_unit_count"])
