@@ -1,5 +1,7 @@
 import streamlit as st
-import pandas as pd
+
+from db_utils import run_query
+from ui_style import apply_custom_style
 
 
 st.set_page_config(
@@ -7,140 +9,6 @@ st.set_page_config(
     page_icon="🥐",
     layout="wide"
 )
-def apply_custom_style():
-    st.markdown(
-        """
-        <style>
-        /* 전체 배경 */
-        .stApp {
-            background: linear-gradient(180deg, #fff8ef 0%, #ffffff 45%);
-        }
-
-        /* 메인 컨테이너 여백 */
-        .block-container {
-            padding-top: 2rem;
-            padding-bottom: 3rem;
-            max-width: 1200px;
-        }
-
-        /* 사이드바 */
-        section[data-testid="stSidebar"] {
-            background-color: #fff3df;
-            border-right: 1px solid #f1d8b5;
-        }
-
-        section[data-testid="stSidebar"] div {
-            color: #3b2a1a;
-        }
-
-        /* 메인 상단 히어로 박스 */
-        .asbo-hero {
-            background: linear-gradient(135deg, #f7c873 0%, #f4a261 100%);
-            padding: 2rem 2.2rem;
-            border-radius: 24px;
-            color: #2f1b0c;
-            box-shadow: 0 8px 24px rgba(120, 72, 24, 0.18);
-            margin-bottom: 1.5rem;
-        }
-
-        .asbo-hero h1 {
-            font-size: 2.2rem;
-            margin-bottom: 0.4rem;
-        }
-
-        .asbo-hero p {
-            font-size: 1.05rem;
-            line-height: 1.7;
-            margin-bottom: 0;
-        }
-
-        .asbo-kicker {
-            font-size: 0.9rem;
-            font-weight: 700;
-            letter-spacing: 0.08rem;
-            text-transform: uppercase;
-            margin-bottom: 0.4rem;
-            opacity: 0.85;
-        }
-
-        /* metric 카드 */
-        div[data-testid="stMetric"] {
-            background-color: #ffffff;
-            border: 1px solid #f0dcc2;
-            padding: 1.2rem 1.3rem;
-            border-radius: 18px;
-            box-shadow: 0 6px 18px rgba(130, 90, 45, 0.10);
-        }
-
-        div[data-testid="stMetricLabel"] {
-            font-size: 0.95rem;
-        }
-
-        div[data-testid="stMetricValue"] {
-            font-size: 1.8rem;
-            color: #111111 !important;
-            font-weight: 700;
-        }
-
-        /* 섹션 제목 */
-        .section-title {
-            font-size: 1.25rem;
-            font-weight: 700;
-            color: #3b2a1a;
-            margin-top: 1.2rem;
-            margin-bottom: 0.8rem;
-        }
-
-        /* 안내 박스 */
-        .asbo-note {
-            background-color: #fff7e8;
-            border-left: 5px solid #f4a261;
-            padding: 1rem 1.2rem;
-            border-radius: 12px;
-            margin: 1rem 0;
-            color: #3b2a1a;
-            line-height: 1.7;
-        }
-         /* metric 카드 내부 글자색 강제 지정 */
-        div[data-testid="stMetric"] {
-            color: #111111 !important;
-        }
-
-        div[data-testid="stMetric"] * {
-            color: #111111 !important;
-        }
-
-        div[data-testid="stMetricLabel"] {
-            color: #111111 !important;
-            font-weight: 600;
-        }
-
-        div[data-testid="stMetricValue"] {
-            color: #111111 !important;
-            font-weight: 700;
-        }
-
-        div[data-testid="stMetricDelta"] {
-            color: #111111 !important;
-        }
-
-        /* success, warning, error, info 안내 박스 글자색 */
-        div[data-testid="stAlert"] {
-            color: #111111 !important;
-        }
-
-        div[data-testid="stAlert"] * {
-            color: #111111 !important;
-        }
-
-        div[data-testid="stAlert"] p {
-            color: #111111 !important;
-            font-weight: 500;
-        }
-        </style>
-        """,
-        unsafe_allow_html=True
-    )
 apply_custom_style()
 
 st.markdown(
@@ -155,20 +23,6 @@ st.markdown(
     """,
     unsafe_allow_html=True
 )
-
-@st.cache_resource
-def get_connection():
-    return st.connection("supabase_db", type="sql")
-
-
-def run_query(query: str):
-    try:
-        conn = get_connection()
-        return conn.query(query, ttl=0)
-    except Exception:
-        st.error("데이터베이스 연결 또는 조회 중 오류가 발생했습니다. 설정 정보를 확인해 주세요.")
-        return pd.DataFrame()
-
 
 def get_member_count():
     query = """
