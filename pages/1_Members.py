@@ -1,6 +1,7 @@
 import streamlit as st
-import pandas as pd
 from sqlalchemy import text
+
+from db_utils import get_connection, run_query
 from ui_style import apply_custom_style, page_header, section_title
 
 st.set_page_config(
@@ -17,11 +18,6 @@ page_header(
 )
 
 
-@st.cache_resource
-def get_connection():
-    return st.connection("supabase_db", type="sql")
-
-
 def load_members():
     query = """
         SELECT
@@ -35,12 +31,10 @@ def load_members():
         ORDER BY name;
     """
 
-    try:
-        conn = get_connection()
-        return conn.query(query, ttl=0)
-    except Exception:
-        st.error("부원 데이터를 불러오는 중 오류가 발생했습니다.")
-        return pd.DataFrame()
+    return run_query(
+        query,
+        "부원 데이터를 불러오는 중 오류가 발생했습니다.",
+    )
 
 
 def add_member(name, student_id, role, pastry_score, bakery_score):
@@ -116,6 +110,9 @@ if "member_add_success" in st.session_state:
 if "member_delete_success" in st.session_state:
     st.success(st.session_state["member_delete_success"])
     del st.session_state["member_delete_success"]
+
+if st.session_state.pop("reset_member_delete_confirmation", False):
+    st.session_state["confirm_member_delete"] = False
 
 
 section_title("신규 부원 등록")
@@ -206,13 +203,17 @@ else:
             "삭제한 데이터는 복구하기 어렵습니다."
         )
 
-        confirm_delete = st.checkbox("위 부원 정보를 삭제하는 것에 동의합니다.")
+        confirm_delete = st.checkbox(
+            "위 부원 정보를 삭제하는 것에 동의합니다.",
+            key="confirm_member_delete",
+        )
 
         if st.button("부원 삭제", disabled=not confirm_delete):
             is_deleted = delete_member(selected_member_id)
 
             if is_deleted:
                 st.session_state["member_delete_success"] = "부원 정보가 삭제되었습니다."
+                st.session_state["reset_member_delete_confirmation"] = True
                 st.rerun()
 
     display_df = raw_df.drop(columns=["id"]).rename(

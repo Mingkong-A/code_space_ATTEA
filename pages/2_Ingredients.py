@@ -1,9 +1,14 @@
 import streamlit as st
+<<<<<<< HEAD
 import pandas as pd
 from sqlalchemy import text
 from datetime import date
 
 from ui_style import apply_custom_style, page_header, section_title
+=======
+
+from db_utils import run_query
+>>>>>>> dd3c157f8fe06bb877885606463567ad9f39f7ac
 
 
 st.set_page_config(
@@ -18,20 +23,6 @@ page_header(
     "재료 및 재고 관리",
     "ATTEA 베이킹 활동에 필요한 재료 마스터 정보와 유통기한별 재고 배치 현황을 조회하는 관리 페이지이다."
 )
-
-
-@st.cache_resource
-def get_connection():
-    return st.connection("supabase_db", type="sql")
-
-
-def run_query(query: str, error_message: str):
-    try:
-        conn = get_connection()
-        return conn.query(query, ttl=0)
-    except Exception:
-        st.error(error_message)
-        return pd.DataFrame()
 
 
 def load_ingredient_master():
