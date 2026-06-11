@@ -1,0 +1,525 @@
+import pandas as pd
+import streamlit as st
+from sqlalchemy import text
+
+from db_utils import get_connection, run_query
+from ui_style import page_header, section_title
+
+
+STATUS_LABELS = {
+    "planned": "예정",
+    "completed": "완료",
+    "cancelled": "취소",
+}
+
+SESSION_ROLE_LABELS = {
+    "participant": "참여자",
+    "leader": "리더",
+    "assistant": "보조",
+}
+
+
+def load_session(session_id: int):
+    session_id = int(session_id)
+    query = f"""
+        SELECT id, session_date, title, status, notes
+        FROM baking_sessions
+        WHERE id = {session_id};
+    """
+    return run_query(query, "베이킹 세션 기본 정보를 불러오는 중 오류가 발생했습니다.")
+
+
+def load_session_members(session_id: int):
+    session_id = int(session_id)
+    query = f"""
+        SELECT sm.member_id, sm.role, m.name, m.student_id
+        FROM session_members sm
+        JOIN members m ON sm.member_id = m.id
+        WHERE sm.session_id = {session_id}
+        ORDER BY m.name;
+    """
+    return run_query(query, "세션 참여 부원 정보를 불러오는 중 오류가 발생했습니다.")
+
+
+def load_members():
+    query = """
+        SELECT id, name, student_id, role
+        FROM members
+        ORDER BY name;
+    """
+    return run_query(query, "부원 데이터를 불러오는 중 오류가 발생했습니다.")
+
+
+def load_session_recipes(session_id: int):
+    session_id = int(session_id)
+    query = f"""
+        SELECT
+            sr.recipe_id,
+            sr.planned_quantity,
+            r.name,
+            r.category,
+            r.base_unit_count,
+            r.unit_type
+        FROM session_recipes sr
+        JOIN recipes r ON sr.recipe_id = r.id
+        WHERE sr.session_id = {session_id}
+        ORDER BY r.name;
+    """
+    return run_query(query, "세션 레시피 정보를 불러오는 중 오류가 발생했습니다.")
+
+
+def load_recipes():
+    query = """
+        SELECT id, name, category, base_unit_count, unit_type
+        FROM recipes
+        ORDER BY category, name;
+    """
+    return run_query(query, "레시피 데이터를 불러오는 중 오류가 발생했습니다.")
+
+
+def update_session(session_id, session_date, title, status, notes):
+    query = text("""
+        UPDATE baking_sessions
+        SET
+            session_date = :session_date,
+            title = :title,
+            status = :status,
+            notes = :notes
+        WHERE id = :session_id;
+    """)
+
+    try:
+        conn = get_connection()
+        with conn.session as session:
+            session.execute(
+                query,
+                {
+                    "session_id": session_id,
+                    "session_date": session_date,
+                    "title": title,
+                    "status": status,
+                    "notes": notes,
+                },
+            )
+            session.commit()
+        return True
+    except Exception:
+        st.error("베이킹 세션 기본 정보를 수정하는 중 오류가 발생했습니다.")
+        return False
+
+
+def add_session_member(session_id, member_id, role):
+    query = text("""
+        INSERT INTO session_members (session_id, member_id, role)
+        VALUES (:session_id, :member_id, :role);
+    """)
+
+    try:
+        conn = get_connection()
+        with conn.session as session:
+            session.execute(
+                query,
+                {
+                    "session_id": session_id,
+                    "member_id": member_id,
+                    "role": role,
+                },
+            )
+            session.commit()
+        return True
+    except Exception:
+        st.error("참여 부원을 추가하는 중 오류가 발생했습니다.")
+        return False
+
+
+def remove_session_member(session_id, member_id):
+    query = text("""
+        DELETE FROM session_members
+        WHERE session_id = :session_id
+          AND member_id = :member_id;
+    """)
+
+    try:
+        conn = get_connection()
+        with conn.session as session:
+            session.execute(
+                query,
+                {
+                    "session_id": session_id,
+                    "member_id": member_id,
+                },
+            )
+            session.commit()
+        return True
+    except Exception:
+        st.error("참여 부원을 제거하는 중 오류가 발생했습니다.")
+        return False
+
+
+def add_session_recipe(session_id, recipe_id, planned_quantity):
+    query = text("""
+        INSERT INTO session_recipes (session_id, recipe_id, planned_quantity)
+        VALUES (:session_id, :recipe_id, :planned_quantity);
+    """)
+
+    try:
+        conn = get_connection()
+        with conn.session as session:
+            session.execute(
+                query,
+                {
+                    "session_id": session_id,
+                    "recipe_id": recipe_id,
+                    "planned_quantity": planned_quantity,
+                },
+            )
+            session.commit()
+        return True
+    except Exception:
+        st.error("세션 레시피를 추가하는 중 오류가 발생했습니다.")
+        return False
+
+
+def remove_session_recipe(session_id, recipe_id):
+    query = text("""
+        DELETE FROM session_recipes
+        WHERE session_id = :session_id
+          AND recipe_id = :recipe_id;
+    """)
+
+    try:
+        conn = get_connection()
+        with conn.session as session:
+            session.execute(
+                query,
+                {
+                    "session_id": session_id,
+                    "recipe_id": recipe_id,
+                },
+            )
+            session.commit()
+        return True
+    except Exception:
+        st.error("세션 레시피를 제거하는 중 오류가 발생했습니다.")
+        return False
+
+
+def show_session_detail(session_id: int):
+    session_id = int(session_id)
+
+    if "session_detail_success" in st.session_state:
+        st.success(st.session_state.pop("session_detail_success"))
+
+    session_df = load_session(session_id)
+
+    if session_df.empty:
+        page_header("세션 상세 정보", "선택한 베이킹 세션 정보를 찾을 수 없습니다.")
+        st.error("선택한 베이킹 세션이 존재하지 않습니다.")
+
+        if st.button("세션 목록으로 돌아가기"):
+            st.session_state["selected_session_id"] = None
+            st.rerun()
+        return
+
+    baking_session = session_df.iloc[0]
+
+    page_header(
+        f"{baking_session['title']} 상세 정보",
+        "세션 기본 정보와 참여 부원, 진행할 레시피를 관리하는 화면이다.",
+    )
+
+    if st.button("세션 목록으로 돌아가기"):
+        st.session_state["selected_session_id"] = None
+        st.rerun()
+
+    session_members_df = load_session_members(session_id)
+    session_recipes_df = load_session_recipes(session_id)
+
+    section_title("세션 요약")
+    summary_col1, summary_col2, summary_col3, summary_col4 = st.columns(4)
+
+    with summary_col1:
+        st.metric(
+            "날짜",
+            pd.to_datetime(baking_session["session_date"]).strftime("%Y-%m-%d"),
+        )
+    with summary_col2:
+        st.metric(
+            "상태",
+            STATUS_LABELS.get(baking_session["status"], baking_session["status"]),
+        )
+    with summary_col3:
+        st.metric("참여 부원", f"{len(session_members_df)}명")
+    with summary_col4:
+        st.metric("진행 레시피", f"{len(session_recipes_df)}개")
+
+    st.divider()
+    section_title("세션 기본 정보 수정")
+
+    with st.expander("세션 기본 정보 수정하기"):
+        status_options = list(STATUS_LABELS.keys())
+        current_status = baking_session["status"]
+        status_index = (
+            status_options.index(current_status)
+            if current_status in status_options
+            else 0
+        )
+
+        with st.form("update_baking_session_form"):
+            update_col1, update_col2 = st.columns(2)
+
+            with update_col1:
+                updated_date = st.date_input(
+                    "세션 날짜",
+                    value=pd.to_datetime(baking_session["session_date"]).date(),
+                )
+                updated_status = st.selectbox(
+                    "상태",
+                    options=status_options,
+                    index=status_index,
+                    format_func=lambda status: STATUS_LABELS[status],
+                )
+
+            with update_col2:
+                updated_title = st.text_input(
+                    "세션명",
+                    value=baking_session["title"],
+                )
+                current_notes = ""
+                if pd.notna(baking_session["notes"]):
+                    current_notes = baking_session["notes"]
+                updated_notes = st.text_area("메모", value=current_notes)
+
+            submitted_update = st.form_submit_button("세션 기본 정보 수정")
+
+            if submitted_update:
+                if not updated_title.strip():
+                    st.error("세션명을 입력해 주세요.")
+                else:
+                    is_success = update_session(
+                        session_id=session_id,
+                        session_date=updated_date,
+                        title=updated_title.strip(),
+                        status=updated_status,
+                        notes=updated_notes.strip(),
+                    )
+                    if is_success:
+                        st.session_state["session_detail_success"] = (
+                            "세션 기본 정보가 수정되었습니다."
+                        )
+                        st.rerun()
+
+    st.divider()
+    section_title("참여 부원 관리")
+
+    all_members_df = load_members()
+    assigned_member_ids = set()
+
+    if session_members_df.empty:
+        st.info("등록된 참여 부원이 없습니다.")
+    else:
+        assigned_member_ids = {
+            str(member_id)
+            for member_id in session_members_df["member_id"].tolist()
+        }
+        member_display_df = session_members_df.copy()
+        member_display_df["role"] = member_display_df["role"].map(
+            lambda role: SESSION_ROLE_LABELS.get(role, role)
+        )
+        member_display_df = member_display_df.rename(
+            columns={
+                "name": "이름",
+                "student_id": "학번",
+                "role": "세션 역할",
+            },
+        )[["이름", "학번", "세션 역할"]]
+        st.dataframe(member_display_df, use_container_width=True, hide_index=True)
+
+    member_tab_add, member_tab_remove = st.tabs(["참여 부원 추가", "참여 부원 제거"])
+
+    with member_tab_add:
+        available_members_df = all_members_df
+        if not all_members_df.empty:
+            available_members_df = all_members_df[
+                ~all_members_df["id"].astype(str).isin(assigned_member_ids)
+            ].copy()
+
+        if available_members_df.empty:
+            st.info("추가할 수 있는 부원이 없습니다.")
+        else:
+            member_label_map = {
+                row["id"]: f"{row['name']} ({row['student_id']} / {row['role']})"
+                for _, row in available_members_df.iterrows()
+            }
+
+            with st.form("add_session_member_form", clear_on_submit=True):
+                selected_member_id = st.selectbox(
+                    "추가할 부원",
+                    options=list(member_label_map.keys()),
+                    format_func=lambda member_id: member_label_map[member_id],
+                )
+                selected_member_role = st.selectbox(
+                    "세션 역할",
+                    options=list(SESSION_ROLE_LABELS.keys()),
+                    format_func=lambda role: SESSION_ROLE_LABELS[role],
+                )
+                submitted_member = st.form_submit_button("참여 부원 추가")
+
+                if submitted_member:
+                    is_success = add_session_member(
+                        session_id=session_id,
+                        member_id=selected_member_id,
+                        role=selected_member_role,
+                    )
+                    if is_success:
+                        st.session_state["session_detail_success"] = (
+                            "참여 부원이 추가되었습니다."
+                        )
+                        st.rerun()
+
+    with member_tab_remove:
+        if session_members_df.empty:
+            st.info("제거할 참여 부원이 없습니다.")
+        else:
+            remove_member_label_map = {
+                row["member_id"]: (
+                    f"{row['name']} ({row['student_id']} / "
+                    f"{SESSION_ROLE_LABELS.get(row['role'], row['role'])})"
+                )
+                for _, row in session_members_df.iterrows()
+            }
+            selected_remove_member_id = st.selectbox(
+                "제거할 참여 부원",
+                options=list(remove_member_label_map.keys()),
+                format_func=lambda member_id: remove_member_label_map[member_id],
+                key="remove_session_member_selectbox",
+            )
+            confirm_remove_member = st.checkbox(
+                "선택한 부원을 이 세션에서 제거하는 것에 동의합니다.",
+                key=f"confirm_remove_session_member_{session_id}",
+            )
+
+            if st.button(
+                "참여 부원 제거",
+                disabled=not confirm_remove_member,
+                key="remove_session_member_button",
+            ):
+                is_success = remove_session_member(
+                    session_id=session_id,
+                    member_id=selected_remove_member_id,
+                )
+                if is_success:
+                    st.session_state["session_detail_success"] = (
+                        "참여 부원이 제거되었습니다."
+                    )
+                    st.rerun()
+
+    st.divider()
+    section_title("세션 레시피 관리")
+
+    all_recipes_df = load_recipes()
+    assigned_recipe_ids = set()
+
+    if session_recipes_df.empty:
+        st.info("등록된 세션 레시피가 없습니다.")
+    else:
+        assigned_recipe_ids = {
+            str(recipe_id)
+            for recipe_id in session_recipes_df["recipe_id"].tolist()
+        }
+        recipe_display_df = session_recipes_df.rename(
+            columns={
+                "name": "레시피명",
+                "category": "분류",
+                "planned_quantity": "계획 수량",
+                "unit_type": "단위",
+            },
+        )[["레시피명", "분류", "계획 수량", "단위"]]
+        st.dataframe(recipe_display_df, use_container_width=True, hide_index=True)
+
+    recipe_tab_add, recipe_tab_remove = st.tabs(
+        ["세션 레시피 추가", "세션 레시피 제거"]
+    )
+
+    with recipe_tab_add:
+        available_recipes_df = all_recipes_df
+        if not all_recipes_df.empty:
+            available_recipes_df = all_recipes_df[
+                ~all_recipes_df["id"].astype(str).isin(assigned_recipe_ids)
+            ].copy()
+
+        if available_recipes_df.empty:
+            st.info("추가할 수 있는 레시피가 없습니다.")
+        else:
+            recipe_label_map = {
+                row["id"]: (
+                    f"{row['name']} ({row['category']} / "
+                    f"기준 {row['base_unit_count']}{row['unit_type']})"
+                )
+                for _, row in available_recipes_df.iterrows()
+            }
+
+            with st.form("add_session_recipe_form", clear_on_submit=True):
+                selected_recipe_id = st.selectbox(
+                    "추가할 레시피",
+                    options=list(recipe_label_map.keys()),
+                    format_func=lambda recipe_id: recipe_label_map[recipe_id],
+                )
+                planned_quantity = st.number_input(
+                    "계획 생산 수량",
+                    min_value=1,
+                    value=1,
+                    step=1,
+                )
+                submitted_recipe = st.form_submit_button("세션 레시피 추가")
+
+                if submitted_recipe:
+                    is_success = add_session_recipe(
+                        session_id=session_id,
+                        recipe_id=selected_recipe_id,
+                        planned_quantity=planned_quantity,
+                    )
+                    if is_success:
+                        st.session_state["session_detail_success"] = (
+                            "세션 레시피가 추가되었습니다."
+                        )
+                        st.rerun()
+
+    with recipe_tab_remove:
+        if session_recipes_df.empty:
+            st.info("제거할 세션 레시피가 없습니다.")
+        else:
+            remove_recipe_label_map = {
+                row["recipe_id"]: (
+                    f"{row['name']} / 계획 수량: "
+                    f"{row['planned_quantity']}{row['unit_type']}"
+                )
+                for _, row in session_recipes_df.iterrows()
+            }
+            selected_remove_recipe_id = st.selectbox(
+                "제거할 세션 레시피",
+                options=list(remove_recipe_label_map.keys()),
+                format_func=lambda recipe_id: remove_recipe_label_map[recipe_id],
+                key="remove_session_recipe_selectbox",
+            )
+            confirm_remove_recipe = st.checkbox(
+                "선택한 레시피를 이 세션에서 제거하는 것에 동의합니다.",
+                key=f"confirm_remove_session_recipe_{session_id}",
+            )
+
+            if st.button(
+                "세션 레시피 제거",
+                disabled=not confirm_remove_recipe,
+                key="remove_session_recipe_button",
+            ):
+                is_success = remove_session_recipe(
+                    session_id=session_id,
+                    recipe_id=selected_remove_recipe_id,
+                )
+                if is_success:
+                    st.session_state["session_detail_success"] = (
+                        "세션 레시피가 제거되었습니다."
+                    )
+                    st.rerun()
+
+    st.info("현재 단계에서는 세션 레시피 등록만 관리하며 재고는 자동 차감하지 않습니다.")
