@@ -1,9 +1,9 @@
 import streamlit as st
-import pandas as pd
 from sqlalchemy import text
 
-from ui_style import apply_custom_style, page_header, section_title
+from db_utils import get_connection, run_query
 from recipe_detail.recipe_detail import show_recipe_detail
+from ui_style import apply_custom_style, page_header, section_title
 
 
 st.set_page_config(
@@ -15,23 +15,6 @@ st.set_page_config(
 apply_custom_style()
 
 
-<<<<<<< HEAD
-@st.cache_resource
-def get_connection():
-    return st.connection("supabase_db", type="sql")
-
-
-def run_query(query: str, error_message: str):
-    try:
-        conn = get_connection()
-        return conn.query(query, ttl=0)
-    except Exception:
-        st.error(error_message)
-        return pd.DataFrame()
-
-
-=======
->>>>>>> dd3c157f8fe06bb877885606463567ad9f39f7ac
 def load_recipes():
     query = """
         SELECT
@@ -46,8 +29,7 @@ def load_recipes():
 
     return run_query(
         query,
-<<<<<<< HEAD
-        "레시피 데이터를 불러오는 중 오류가 발생했습니다."
+        "레시피 데이터를 불러오는 중 오류가 발생했습니다.",
     )
 
 
@@ -87,10 +69,6 @@ def add_recipe(name, category, base_unit_count, unit_type):
     except Exception:
         st.error("레시피를 추가하는 중 오류가 발생했습니다. 입력값과 DB 연결 상태를 확인해 주세요.")
         return False
-=======
-        "레시피 데이터를 불러오는 중 오류가 발생했습니다.",
-    )
->>>>>>> dd3c157f8fe06bb877885606463567ad9f39f7ac
 
 
 if "recipe_add_success" in st.session_state:
