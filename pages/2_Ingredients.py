@@ -447,30 +447,30 @@ else:
     low_stock_count = len(stock_raw_df[stock_raw_df["stock_status"] == "재고 부족"])
     empty_stock_count = len(stock_raw_df[stock_raw_df["stock_status"] == "재고 없음"])
     total_stock_value = stock_raw_df["estimated_stock_value"].sum()
-    
-stock_metric_col1, stock_metric_col2, stock_metric_col3, stock_metric_col4, stock_metric_col5 = st.columns(5)
 
-with stock_metric_col1:
-    st.metric("전체 재고 배치 수", f"{total_batches}건")
+    stock_metric_col1, stock_metric_col2, stock_metric_col3, stock_metric_col4, stock_metric_col5 = st.columns(5)
 
-with stock_metric_col2:
-    st.metric("정상 재고", f"{normal_count}건")
+    with stock_metric_col1:
+        st.metric("전체 재고 배치 수", f"{total_batches}건")
 
-with stock_metric_col3:
-    st.metric("임박 재고", f"{expiring_count}건")
+    with stock_metric_col2:
+        st.metric("정상 재고", f"{normal_count}건")
 
-with stock_metric_col4:
-    st.metric("재고 부족", f"{low_stock_count + empty_stock_count}건")
+    with stock_metric_col3:
+        st.metric("임박 재고", f"{expiring_count}건")
 
-with stock_metric_col5:
-    st.metric("예상 재고 가치", f"{total_stock_value:,.0f}원")
-    
+    with stock_metric_col4:
+        st.metric("재고 부족", f"{low_stock_count + empty_stock_count}건")
+
+    with stock_metric_col5:
+        st.metric("예상 재고 가치", f"{total_stock_value:,.0f}원")
+
     if low_stock_count > 0:
         st.warning(f"현재 수량이 부족한 재고가 {low_stock_count}건 있다.")
 
     if empty_stock_count > 0:
         st.error(f"현재 수량이 0인 재고가 {empty_stock_count}건 있다.")
-    
+
     if expiring_count > 0:
         st.warning(f"유통기한이 7일 이내로 임박한 재고가 {expiring_count}건 있다.")
 
