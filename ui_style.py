@@ -30,19 +30,106 @@ def apply_custom_style():
             padding-bottom: 4rem;
         }
 
-        section[data-testid="stSidebar"] {
-            background: linear-gradient(180deg, #fff4e3 0%, #fffaf4 100%);
-            border-right: 1px solid var(--asbo-border);
+        section[data-testid="stSidebar"],
+        [data-testid="collapsedControl"] {
+            display: none !important;
         }
 
-        section[data-testid="stSidebar"] a[data-testid="stSidebarNavLink"] {
+        header[data-testid="stHeader"] {
+            background: transparent;
+        }
+
+        .asbo-top-nav {
+            align-items: center;
+            backdrop-filter: blur(14px);
+            background: rgba(255, 255, 255, 0.92);
+            border: 1px solid var(--asbo-border);
+            border-radius: 18px;
+            box-shadow: 0 8px 24px rgba(105, 69, 34, 0.10);
+            display: flex;
+            gap: 1.5rem;
+            justify-content: space-between;
+            margin-bottom: 1.5rem;
+            padding: 0.75rem 0.85rem 0.75rem 1rem;
+            position: sticky;
+            top: 0.75rem;
+            z-index: 999;
+        }
+
+        .asbo-brand {
+            align-items: center;
+            color: var(--asbo-ink) !important;
+            display: flex;
+            flex: 0 0 auto;
+            gap: 0.7rem;
+            text-decoration: none !important;
+        }
+
+        .asbo-brand-mark {
+            align-items: center;
+            background: linear-gradient(135deg, #f8d48d 0%, #e98b43 100%);
+            border-radius: 11px;
+            color: #4a2b12;
+            display: inline-flex;
+            font-size: 0.82rem;
+            font-weight: 900;
+            height: 2.35rem;
+            justify-content: center;
+            letter-spacing: -0.03em;
+            width: 2.35rem;
+        }
+
+        .asbo-brand-copy {
+            display: flex;
+            flex-direction: column;
+            line-height: 1.15;
+        }
+
+        .asbo-brand-name {
+            font-size: 1rem;
+            font-weight: 900;
+            letter-spacing: -0.02em;
+        }
+
+        .asbo-brand-tagline {
+            color: var(--asbo-muted);
+            font-size: 0.68rem;
+            font-weight: 650;
+            margin-top: 0.2rem;
+        }
+
+        .asbo-nav-links {
+            align-items: center;
+            display: flex;
+            gap: 0.25rem;
+            overflow-x: auto;
+            scrollbar-width: none;
+        }
+
+        .asbo-nav-links::-webkit-scrollbar {
+            display: none;
+        }
+
+        .asbo-nav-link {
             border-radius: 10px;
-            margin: 0.15rem 0.5rem;
+            color: #67584c !important;
+            flex: 0 0 auto;
+            font-size: 0.88rem;
+            font-weight: 750;
+            padding: 0.68rem 0.88rem;
+            text-decoration: none !important;
+            transition: background-color 0.16s ease, color 0.16s ease;
         }
 
-        section[data-testid="stSidebar"] a[data-testid="stSidebarNavLink"][aria-current="page"] {
-            background-color: #f6d7ad;
-            font-weight: 700;
+        .asbo-nav-link:hover {
+            background: #fff1df;
+            color: #9a4c16 !important;
+        }
+
+        .asbo-nav-link.is-active {
+            background: var(--asbo-accent);
+            color: #ffffff !important;
+            box-shadow: 0 4px 12px rgba(217, 119, 47, 0.24);
         }
 
         .asbo-hero,
@@ -208,7 +295,29 @@ def apply_custom_style():
             .block-container {
                 padding-left: 1rem;
                 padding-right: 1rem;
-                padding-top: 1rem;
+                padding-top: 0.75rem;
+            }
+
+            .asbo-top-nav {
+                align-items: flex-start;
+                flex-direction: column;
+                gap: 0.65rem;
+                padding: 0.8rem;
+                top: 0.35rem;
+            }
+
+            .asbo-brand-tagline {
+                display: none;
+            }
+
+            .asbo-nav-links {
+                max-width: 100%;
+                width: 100%;
+            }
+
+            .asbo-nav-link {
+                font-size: 0.82rem;
+                padding: 0.58rem 0.72rem;
             }
 
             .asbo-hero,
@@ -218,6 +327,43 @@ def apply_custom_style():
             }
         }
         </style>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def render_top_nav(active_page):
+    nav_items = [
+        ("Dashboard", "/"),
+        ("Members", "/Members"),
+        ("Ingredients", "/Ingredients"),
+        ("Recipes", "/Recipes"),
+        ("Sessions", "/Sessions"),
+    ]
+
+    nav_links = []
+    for label, url in nav_items:
+        active_class = " is-active" if label == active_page else ""
+        aria_current = ' aria-current="page"' if label == active_page else ""
+        nav_links.append(
+            f'<a class="asbo-nav-link{active_class}" href="{url}" '
+            f'target="_self"{aria_current}>{escape(label)}</a>'
+        )
+
+    st.markdown(
+        f"""
+        <nav class="asbo-top-nav" aria-label="ASBO main navigation">
+            <a class="asbo-brand" href="/" target="_self">
+                <span class="asbo-brand-mark">AS</span>
+                <span class="asbo-brand-copy">
+                    <span class="asbo-brand-name">ASBO</span>
+                    <span class="asbo-brand-tagline">ATTEA Baking Club Manager</span>
+                </span>
+            </a>
+            <div class="asbo-nav-links">
+                {"".join(nav_links)}
+            </div>
+        </nav>
         """,
         unsafe_allow_html=True,
     )
