@@ -407,7 +407,7 @@ def show_session_detail(session_id: int):
                     current_memo = baking_session["memo"]
                 updated_memo = st.text_area("메모", value=current_memo)
 
-            submitted_update = st.form_submit_button("세션 기본 정보 수정")
+            submitted_update = st.form_submit_button("세션 기본 정보 수정", type="primary")
 
             if submitted_update:
                 if not updated_title.strip():
@@ -480,7 +480,7 @@ def show_session_detail(session_id: int):
                     options=list(SESSION_ROLE_LABELS.keys()),
                     format_func=lambda role: SESSION_ROLE_LABELS[role],
                 )
-                submitted_member = st.form_submit_button("참여 부원 추가")
+                submitted_member = st.form_submit_button("참여 부원 추가", type="primary")
 
                 if submitted_member:
                     is_success = add_session_member(
@@ -592,7 +592,7 @@ def show_session_detail(session_id: int):
                     value=1,
                     step=1,
                 )
-                submitted_recipe = st.form_submit_button("세션 레시피 추가")
+                submitted_recipe = st.form_submit_button("세션 레시피 추가", type="primary")
 
                 if submitted_recipe:
                     is_success = add_session_recipe(
