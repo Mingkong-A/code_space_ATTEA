@@ -5,7 +5,7 @@ import streamlit as st
 from sqlalchemy import text
 
 from db_utils import get_connection, run_query
-from ui_style import apply_custom_style, page_header, section_title
+from ui_style import apply_custom_style, danger_notice, page_header, section_title
 
 
 st.set_page_config(
@@ -18,7 +18,7 @@ apply_custom_style()
 
 page_header(
     "재료 및 재고 관리",
-    "ATTEA 베이킹 활동에 필요한 재료 마스터 정보와 유통기한별 재고 배치 현황을 조회하는 관리 페이지이다."
+    "재료 마스터와 재고 배치, 유통기한과 현재 수량을 한곳에서 관리합니다."
 )
 
 
@@ -299,9 +299,9 @@ else:
                 stock_raw_df["id"] == selected_delete_stock_id
             ].iloc[0]
 
-            st.warning(
-                f"{selected_delete_stock['ingredient_name']} 재고 배치를 삭제하려고 합니다. "
-                "삭제한 데이터는 복구하기 어렵습니다."
+            danger_notice(
+                "재고 배치 삭제",
+                f"{selected_delete_stock['ingredient_name']} 재고 배치를 삭제합니다. 삭제한 데이터는 복구하기 어렵습니다.",
             )
 
             confirm_delete_stock = st.checkbox(
@@ -309,7 +309,7 @@ else:
                 key="confirm_delete_stock"
             )
 
-            if st.button("재고 삭제", disabled=not confirm_delete_stock):
+            if st.button("선택한 재고 배치 삭제", disabled=not confirm_delete_stock):
                 is_deleted = delete_stock_batch(selected_delete_stock_id)
 
                 if is_deleted:
@@ -466,16 +466,16 @@ else:
         st.metric("예상 재고 가치", f"{total_stock_value:,.0f}원")
 
     if low_stock_count > 0:
-        st.warning(f"현재 수량이 부족한 재고가 {low_stock_count}건 있다.")
+        st.warning(f"현재 수량이 부족한 재고 배치가 {low_stock_count}건 있습니다.")
 
     if empty_stock_count > 0:
-        st.error(f"현재 수량이 0인 재고가 {empty_stock_count}건 있다.")
+        st.error(f"현재 수량이 0인 재고 배치가 {empty_stock_count}건 있습니다.")
 
     if expiring_count > 0:
-        st.warning(f"유통기한이 7일 이내로 임박한 재고가 {expiring_count}건 있다.")
+        st.warning(f"유통기한이 7일 이내로 임박한 재고 배치가 {expiring_count}건 있습니다.")
 
     if expired_count > 0:
-        st.error(f"유통기한이 지난 재고가 {expired_count}건 있다. 확인이 필요하다.")
+        st.error(f"유통기한이 지난 재고 배치가 {expired_count}건 있습니다. 확인해 주세요.")
 
 
 section_title("재고 배치 조회 조건")
