@@ -1,5 +1,6 @@
 import streamlit as st
-import pandas as pd
+
+from db_utils import run_query
 
 
 st.set_page_config(
@@ -14,11 +15,6 @@ st.write(
     "현재 단계에서는 recipes 테이블의 레시피명, 분류, 기준 생산 수량을 표 형태로 표시한다."
 )
 
-@st.cache_resource
-def get_connection():
-    return st.connection("supabase_db", type="sql")
-
-
 def load_recipes():
     query = """
         SELECT
@@ -31,12 +27,10 @@ def load_recipes():
         ORDER BY category, name;
     """
 
-    try:
-        conn = get_connection()
-        return conn.query(query, ttl=0)
-    except Exception:
-        st.error("레시피 데이터를 불러오는 중 오류가 발생했습니다.")
-        return pd.DataFrame()
+    return run_query(
+        query,
+        "레시피 데이터를 불러오는 중 오류가 발생했습니다.",
+    )
 
 
 recipes_df = load_recipes()
