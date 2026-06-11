@@ -3,7 +3,7 @@ from sqlalchemy import text
 
 from db_utils import get_connection, run_query
 from recipe_detail.recipe_detail import show_recipe_detail
-from ui_style import apply_custom_style, page_header, section_title
+from ui_style import apply_custom_style, page_header, render_top_nav, section_title
 
 
 st.set_page_config(
@@ -13,6 +13,7 @@ st.set_page_config(
 )
 
 apply_custom_style()
+render_top_nav("Recipes")
 
 RECIPE_CATEGORY_LABELS = {
     "bread": "빵",
