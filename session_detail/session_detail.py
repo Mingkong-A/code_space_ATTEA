@@ -3,7 +3,7 @@ import streamlit as st
 from sqlalchemy import text
 
 from db_utils import get_connection, run_query
-from ui_style import page_header, section_title
+from ui_style import danger_notice, page_header, section_title
 
 
 STATUS_LABELS = {
@@ -308,7 +308,7 @@ def show_session_detail(session_id: int):
         page_header("세션 상세 정보", "선택한 베이킹 세션 정보를 찾을 수 없습니다.")
         st.error("선택한 베이킹 세션이 존재하지 않습니다.")
 
-        if st.button("세션 목록으로 돌아가기"):
+        if st.button("세션 목록으로 이동"):
             st.session_state["selected_session_id"] = None
             st.rerun()
         return
@@ -317,10 +317,10 @@ def show_session_detail(session_id: int):
 
     page_header(
         f"{baking_session['title']} 상세 정보",
-        "세션 기본 정보와 참여 부원, 진행할 레시피를 관리하는 화면이다.",
+        "세션 기본 정보, 참여 부원, 진행 레시피와 필요 재료를 관리합니다.",
     )
 
-    if st.button("세션 목록으로 돌아가기"):
+    if st.button("세션 목록으로 이동"):
         st.session_state["selected_session_id"] = None
         st.rerun()
 
@@ -349,9 +349,9 @@ def show_session_detail(session_id: int):
     if baking_session["status"] != "completed":
         st.divider()
         section_title("세션 완료 처리")
-        st.warning(
-            "세션을 완료 처리해도 재고는 차감되지 않으며 "
-            "재고 거래 내역도 생성되지 않습니다."
+        danger_notice(
+            "세션 완료 처리",
+            "세션 상태만 완료로 변경합니다. 재고 차감과 거래 내역 생성은 수행되지 않습니다.",
         )
         confirm_completion = st.checkbox(
             "재고 차감 없이 세션 상태만 완료로 변경하는 것에 동의합니다.",
@@ -359,7 +359,7 @@ def show_session_detail(session_id: int):
         )
 
         if st.button(
-            "세션 완료 처리",
+            "재고 차감 없이 세션 완료 처리",
             disabled=not confirm_completion,
             key=f"complete_session_{session_id}",
         ):
@@ -511,13 +511,17 @@ def show_session_detail(session_id: int):
                 format_func=lambda member_id: remove_member_label_map[member_id],
                 key="remove_session_member_selectbox",
             )
+            danger_notice(
+                "참여 부원 제거",
+                "선택한 부원을 이 세션의 참여 명단에서 제거합니다.",
+            )
             confirm_remove_member = st.checkbox(
                 "선택한 부원을 이 세션에서 제거하는 것에 동의합니다.",
                 key=f"confirm_remove_session_member_{session_id}",
             )
 
             if st.button(
-                "참여 부원 제거",
+                "선택한 참여 부원 제거",
                 disabled=not confirm_remove_member,
                 key="remove_session_member_button",
             ):
@@ -619,13 +623,17 @@ def show_session_detail(session_id: int):
                 format_func=lambda recipe_id: remove_recipe_label_map[recipe_id],
                 key="remove_session_recipe_selectbox",
             )
+            danger_notice(
+                "세션 레시피 제거",
+                "선택한 레시피와 계획 수량을 이 세션에서 제거합니다.",
+            )
             confirm_remove_recipe = st.checkbox(
                 "선택한 레시피를 이 세션에서 제거하는 것에 동의합니다.",
                 key=f"confirm_remove_session_recipe_{session_id}",
             )
 
             if st.button(
-                "세션 레시피 제거",
+                "선택한 세션 레시피 제거",
                 disabled=not confirm_remove_recipe,
                 key="remove_session_recipe_button",
             ):
@@ -705,4 +713,4 @@ def show_session_detail(session_id: int):
         else:
             st.success("사용 가능 재고로 필요한 재료를 모두 충당할 수 있습니다.")
 
-    st.info("현재 단계에서는 세션 레시피 등록만 관리하며 재고는 자동 차감하지 않습니다.")
+    st.info("필요 재료 요약은 조회용입니다. 세션 완료 처리 시에도 재고는 자동 차감되지 않습니다.")
