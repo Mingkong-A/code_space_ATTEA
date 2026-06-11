@@ -307,7 +307,7 @@ def show_recipe_detail(recipe_id: int):
                     value=recipe["unit_type"]
                 )
 
-            submitted_update_recipe = st.form_submit_button("레시피 기본 정보 수정")
+            submitted_update_recipe = st.form_submit_button("레시피 기본 정보 수정", type="primary")
 
             if submitted_update_recipe:
                 if not updated_name.strip():
@@ -370,7 +370,7 @@ def show_recipe_detail(recipe_id: int):
                         value="단위 기준"
                     )
 
-                submitted_add_ingredient = st.form_submit_button("필요 재료 추가")
+                submitted_add_ingredient = st.form_submit_button("필요 재료 추가", type="primary")
 
                 if submitted_add_ingredient:
                     if required_quantity <= 0:
@@ -466,7 +466,7 @@ def show_recipe_detail(recipe_id: int):
                     value=current_note
                 )
 
-            submitted_update_ingredient = st.form_submit_button("필요 재료 수정")
+            submitted_update_ingredient = st.form_submit_button("필요 재료 수정", type="primary")
 
             if submitted_update_ingredient:
                 if updated_required_quantity <= 0:
