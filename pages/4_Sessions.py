@@ -92,7 +92,7 @@ if selected_session_id is not None:
 else:
     page_header(
         "베이킹 세션 관리",
-        "ATTEA 베이킹 세션을 등록하고 참여 부원과 진행 레시피를 관리하는 페이지이다.",
+        "ATTEA 베이킹 일정을 등록하고 참여 부원, 레시피와 필요 재료를 관리합니다.",
     )
 
     section_title("신규 세션 등록")
@@ -143,7 +143,7 @@ else:
             sessions_df["session_date"]
         )
 
-        section_title("세션 요약")
+        section_title("세션 현황")
 
         today = pd.Timestamp(date.today())
         planned_count = len(
@@ -171,7 +171,7 @@ else:
             st.metric("다가오는 세션", f"{upcoming_count}건")
 
         st.divider()
-        section_title("세션 조회 조건")
+        section_title("세션 필터")
 
         filter_col1, filter_col2, filter_col3 = st.columns(3)
         status_options = sorted(
@@ -231,7 +231,7 @@ else:
             header_cols = st.columns([2, 3, 1.5, 1.5, 1.5, 1])
             for column, label in zip(
                 header_cols,
-                ["날짜", "세션명", "상태", "참여자", "레시피", "상세"],
+                ["날짜", "세션명", "상태", "참여 부원", "레시피", "관리"],
             ):
                 with column:
                     st.write(label)
@@ -255,7 +255,7 @@ else:
                     st.write(f"{int(row['recipe_count'])}개")
                 with row_cols[5]:
                     if st.button(
-                        "상세 보기",
+                        "상세 관리",
                         key=f"session_detail_{row['id']}",
                     ):
                         st.session_state["selected_session_id"] = int(
