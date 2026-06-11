@@ -22,7 +22,7 @@ SESSION_ROLE_LABELS = {
 def load_session(session_id: int):
     session_id = int(session_id)
     query = f"""
-        SELECT id, session_date, title, status, notes
+        SELECT id, session_date, title, status, memo
         FROM baking_sessions
         WHERE id = {session_id};
     """
@@ -55,7 +55,7 @@ def load_session_recipes(session_id: int):
     query = f"""
         SELECT
             sr.recipe_id,
-            sr.planned_quantity,
+            sr.target_quantity,
             r.name,
             r.category,
             r.base_unit_count,
@@ -77,14 +77,14 @@ def load_recipes():
     return run_query(query, "레시피 데이터를 불러오는 중 오류가 발생했습니다.")
 
 
-def update_session(session_id, session_date, title, status, notes):
+def update_session(session_id, session_date, title, status, memo):
     query = text("""
         UPDATE baking_sessions
         SET
             session_date = :session_date,
             title = :title,
             status = :status,
-            notes = :notes
+            memo = :memo
         WHERE id = :session_id;
     """)
 
@@ -98,7 +98,7 @@ def update_session(session_id, session_date, title, status, notes):
                     "session_date": session_date,
                     "title": title,
                     "status": status,
-                    "notes": notes,
+                    "memo": memo,
                 },
             )
             session.commit()
@@ -156,10 +156,10 @@ def remove_session_member(session_id, member_id):
         return False
 
 
-def add_session_recipe(session_id, recipe_id, planned_quantity):
+def add_session_recipe(session_id, recipe_id, target_quantity):
     query = text("""
-        INSERT INTO session_recipes (session_id, recipe_id, planned_quantity)
-        VALUES (:session_id, :recipe_id, :planned_quantity);
+        INSERT INTO session_recipes (session_id, recipe_id, target_quantity)
+        VALUES (:session_id, :recipe_id, :target_quantity);
     """)
 
     try:
@@ -170,7 +170,7 @@ def add_session_recipe(session_id, recipe_id, planned_quantity):
                 {
                     "session_id": session_id,
                     "recipe_id": recipe_id,
-                    "planned_quantity": planned_quantity,
+                    "target_quantity": target_quantity,
                 },
             )
             session.commit()
@@ -285,10 +285,10 @@ def show_session_detail(session_id: int):
                     "세션명",
                     value=baking_session["title"],
                 )
-                current_notes = ""
-                if pd.notna(baking_session["notes"]):
-                    current_notes = baking_session["notes"]
-                updated_notes = st.text_area("메모", value=current_notes)
+                current_memo = ""
+                if pd.notna(baking_session["memo"]):
+                    current_memo = baking_session["memo"]
+                updated_memo = st.text_area("메모", value=current_memo)
 
             submitted_update = st.form_submit_button("세션 기본 정보 수정")
 
@@ -301,7 +301,7 @@ def show_session_detail(session_id: int):
                         session_date=updated_date,
                         title=updated_title.strip(),
                         status=updated_status,
-                        notes=updated_notes.strip(),
+                        memo=updated_memo.strip(),
                     )
                     if is_success:
                         st.session_state["session_detail_success"] = (
@@ -431,7 +431,7 @@ def show_session_detail(session_id: int):
             columns={
                 "name": "레시피명",
                 "category": "분류",
-                "planned_quantity": "계획 수량",
+                "target_quantity": "계획 수량",
                 "unit_type": "단위",
             },
         )[["레시피명", "분류", "계획 수량", "단위"]]
@@ -465,7 +465,7 @@ def show_session_detail(session_id: int):
                     options=list(recipe_label_map.keys()),
                     format_func=lambda recipe_id: recipe_label_map[recipe_id],
                 )
-                planned_quantity = st.number_input(
+                target_quantity = st.number_input(
                     "계획 생산 수량",
                     min_value=1,
                     value=1,
@@ -477,7 +477,7 @@ def show_session_detail(session_id: int):
                     is_success = add_session_recipe(
                         session_id=session_id,
                         recipe_id=selected_recipe_id,
-                        planned_quantity=planned_quantity,
+                        target_quantity=target_quantity,
                     )
                     if is_success:
                         st.session_state["session_detail_success"] = (
@@ -492,7 +492,7 @@ def show_session_detail(session_id: int):
             remove_recipe_label_map = {
                 row["recipe_id"]: (
                     f"{row['name']} / 계획 수량: "
-                    f"{row['planned_quantity']}{row['unit_type']}"
+                    f"{row['target_quantity']}{row['unit_type']}"
                 )
                 for _, row in session_recipes_df.iterrows()
             }
