@@ -98,25 +98,27 @@ def load_required_ingredients(session_id: int):
             WHERE sr.session_id = {session_id}
             GROUP BY ri.ingredient_id
         ),
-        current_stock AS (
+        usable_stock AS (
             SELECT
                 ingredient_id,
-                SUM(current_quantity) AS current_stock_quantity
+                SUM(current_quantity) AS current_usable_stock_quantity
             FROM stock_batches
+            WHERE current_quantity > 0
+              AND expiration_date >= CURRENT_DATE
             GROUP BY ingredient_id
         )
         SELECT
             im.name AS ingredient_name,
             required.required_quantity,
             im.unit,
-            COALESCE(stock.current_stock_quantity, 0) AS current_stock_quantity,
+            COALESCE(stock.current_usable_stock_quantity, 0) AS current_usable_stock_quantity,
             GREATEST(
                 required.required_quantity
-                - COALESCE(stock.current_stock_quantity, 0),
+                - COALESCE(stock.current_usable_stock_quantity, 0),
                 0
             ) AS shortage_quantity,
             CASE
-                WHEN COALESCE(stock.current_stock_quantity, 0)
+                WHEN COALESCE(stock.current_usable_stock_quantity, 0)
                     >= required.required_quantity
                 THEN 'sufficient'
                 ELSE 'shortage'
@@ -126,11 +128,11 @@ def load_required_ingredients(session_id: int):
         FROM required_ingredients required
         JOIN ingredient_master im
             ON required.ingredient_id = im.id
-        LEFT JOIN current_stock stock
+        LEFT JOIN usable_stock stock
             ON required.ingredient_id = stock.ingredient_id
         ORDER BY
             CASE
-                WHEN COALESCE(stock.current_stock_quantity, 0)
+                WHEN COALESCE(stock.current_usable_stock_quantity, 0)
                     >= required.required_quantity
                 THEN 1
                 ELSE 0
@@ -171,6 +173,30 @@ def update_session(session_id, session_date, title, status, memo):
         return True
     except Exception:
         st.error("베이킹 세션 기본 정보를 수정하는 중 오류가 발생했습니다.")
+        return False
+
+
+def mark_session_completed(session_id: int):
+    query = text("""
+        UPDATE baking_sessions
+        SET status = 'completed'
+        WHERE id = :session_id
+          AND status <> 'completed';
+    """)
+
+    try:
+        conn = get_connection()
+        with conn.session as session:
+            session.execute(
+                query,
+                {
+                    "session_id": int(session_id),
+                },
+            )
+            session.commit()
+        return True
+    except Exception:
+        st.error("베이킹 세션을 완료 처리하는 중 오류가 발생했습니다.")
         return False
 
 
@@ -318,6 +344,31 @@ def show_session_detail(session_id: int):
         st.metric("참여 부원", f"{len(session_members_df)}명")
     with summary_col4:
         st.metric("진행 레시피", f"{len(session_recipes_df)}개")
+
+
+    if baking_session["status"] != "completed":
+        st.divider()
+        section_title("세션 완료 처리")
+        st.warning(
+            "세션을 완료 처리해도 재고는 차감되지 않으며 "
+            "재고 거래 내역도 생성되지 않습니다."
+        )
+        confirm_completion = st.checkbox(
+            "재고 차감 없이 세션 상태만 완료로 변경하는 것에 동의합니다.",
+            key=f"confirm_session_completion_{session_id}",
+        )
+
+        if st.button(
+            "세션 완료 처리",
+            disabled=not confirm_completion,
+            key=f"complete_session_{session_id}",
+        ):
+            if mark_session_completed(session_id):
+                st.session_state["session_detail_success"] = (
+                    "베이킹 세션이 완료 처리되었습니다. "
+                    "재고는 변경되지 않았습니다."
+                )
+                st.rerun()
 
     st.divider()
     section_title("세션 기본 정보 수정")
@@ -613,7 +664,7 @@ def show_session_detail(session_id: int):
                 "ingredient_name": "재료명",
                 "required_quantity": "필요 수량",
                 "unit": "단위",
-                "current_stock_quantity": "현재 재고 수량",
+                "current_usable_stock_quantity": "사용 가능 재고 수량",
                 "shortage_quantity": "부족 수량",
                 "stock_status": "재고 상태",
                 "estimated_cost": "예상 비용",
@@ -626,7 +677,7 @@ def show_session_detail(session_id: int):
             hide_index=True,
             column_config={
                 "필요 수량": st.column_config.NumberColumn(format="%.2f"),
-                "현재 재고 수량": st.column_config.NumberColumn(format="%.2f"),
+                "사용 가능 재고 수량": st.column_config.NumberColumn(format="%.2f"),
                 "부족 수량": st.column_config.NumberColumn(format="%.2f"),
                 "예상 비용": st.column_config.NumberColumn(
                     format="₩ %.0f",
@@ -649,9 +700,9 @@ def show_session_detail(session_id: int):
 
         if shortage_count > 0:
             st.warning(
-                f"현재 재고가 부족한 재료가 {shortage_count}개 있습니다."
+                f"사용 가능 재고가 부족한 재료가 {shortage_count}개 있습니다."
             )
         else:
-            st.success("현재 재고로 필요한 재료를 모두 충당할 수 있습니다.")
+            st.success("사용 가능 재고로 필요한 재료를 모두 충당할 수 있습니다.")
 
     st.info("현재 단계에서는 세션 레시피 등록만 관리하며 재고는 자동 차감하지 않습니다.")
