@@ -2,7 +2,7 @@ import pandas as pd
 import streamlit as st
 
 from db_utils import run_query
-from ui_style import apply_custom_style, hero_header, section_title
+from ui_style import apply_custom_style, hero_header, render_top_nav, section_title
 
 
 st.set_page_config(
@@ -11,6 +11,7 @@ st.set_page_config(
     layout="wide",
 )
 apply_custom_style()
+render_top_nav("Dashboard")
 
 STATUS_LABELS = {
     "planned": "예정",
