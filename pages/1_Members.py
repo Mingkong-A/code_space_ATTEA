@@ -2,7 +2,7 @@ import streamlit as st
 from sqlalchemy import text
 
 from db_utils import get_connection, run_query
-from ui_style import apply_custom_style, page_header, section_title
+from ui_style import apply_custom_style, danger_notice, page_header, section_title
 
 st.set_page_config(
     page_title="ATTEA 부원",
@@ -14,7 +14,7 @@ apply_custom_style()
 
 page_header(
     "부원 정보 관리",
-    "ATTEA 부원의 기본 정보와 제과·제빵 숙련도 점수를 조회하고, 신규 부원 등록 및 삭제를 수행하는 관리 페이지이다."
+    "ATTEA 부원 정보와 제과·제빵 숙련도를 조회하고 관리합니다."
 )
 
 
@@ -198,9 +198,9 @@ else:
 
         selected_member = raw_df[raw_df["id"] == selected_member_id].iloc[0]
 
-        st.warning(
-            f"{selected_member['name']} 부원을 삭제하려고 합니다. "
-            "삭제한 데이터는 복구하기 어렵습니다."
+        danger_notice(
+            "부원 삭제",
+            f"{selected_member['name']} 부원의 정보를 삭제합니다. 삭제한 데이터는 복구하기 어렵습니다.",
         )
 
         confirm_delete = st.checkbox(
@@ -208,7 +208,7 @@ else:
             key="confirm_member_delete",
         )
 
-        if st.button("부원 삭제", disabled=not confirm_delete):
+        if st.button("선택한 부원 삭제", disabled=not confirm_delete):
             is_deleted = delete_member(selected_member_id)
 
             if is_deleted:
