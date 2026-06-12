@@ -290,6 +290,31 @@ def session_has_deduction_logs(session_id: int):
     return int(logs_df.loc[0, "deduction_log_count"]) > 0
 
 
+def load_session_deduction_history(session_id: int):
+    session_id = int(session_id)
+    query = f"""
+        SELECT
+            im.name AS ingredient_name,
+            logs.stock_batch_id,
+            sb.expiration_date,
+            logs.deducted_quantity,
+            logs.created_at
+        FROM stock_deduction_logs logs
+        JOIN baking_sessions sessions
+            ON logs.session_id = sessions.id
+        JOIN ingredient_master im
+            ON logs.ingredient_id = im.id
+        JOIN stock_batches sb
+            ON logs.stock_batch_id = sb.id
+        WHERE sessions.id = {session_id}
+        ORDER BY logs.created_at DESC, logs.id DESC;
+    """
+    return run_query(
+        query,
+        "재고 차감 이력을 불러오는 중 오류가 발생했습니다.",
+    )
+
+
 def execute_fefo_deduction(session_id: int):
     session_id = int(session_id)
     conn = get_connection()
@@ -1186,3 +1211,42 @@ def show_session_detail(session_id: int):
             st.rerun()
         elif message:
             st.warning(message)
+
+
+    st.divider()
+    section_title("재고 차감 이력")
+
+    deduction_history_df = load_session_deduction_history(session_id)
+
+    if deduction_history_df.empty:
+        st.info("이 세션의 재고 차감 이력이 없습니다.")
+    else:
+        history_display_df = deduction_history_df.copy()
+        history_display_df["expiration_date"] = pd.to_datetime(
+            history_display_df["expiration_date"],
+            errors="coerce",
+        ).dt.strftime("%Y-%m-%d")
+        history_display_df["created_at"] = pd.to_datetime(
+            history_display_df["created_at"],
+            errors="coerce",
+        ).dt.strftime("%Y-%m-%d %H:%M:%S")
+        history_display_df = history_display_df.rename(
+            columns={
+                "ingredient_name": "재료명",
+                "stock_batch_id": "재고 배치 ID",
+                "expiration_date": "유통기한",
+                "deducted_quantity": "차감 수량",
+                "created_at": "차감 일시",
+            }
+        )
+
+        st.dataframe(
+            history_display_df[
+                ["재료명", "재고 배치 ID", "유통기한", "차감 수량", "차감 일시"]
+            ],
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                "차감 수량": st.column_config.NumberColumn(format="%.2f"),
+            },
+        )
