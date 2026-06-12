@@ -1,5 +1,6 @@
 import pandas as pd
 import streamlit as st
+from google import genai
 from sqlalchemy import text
 
 from db_utils import get_connection, run_query
@@ -658,6 +659,106 @@ def remove_session_recipe(session_id, recipe_id):
         return False
 
 
+GEMINI_SUMMARY_MODEL = "gemini-3.5-flash"
+
+
+def build_session_preparation_prompt(
+    baking_session,
+    session_recipes_df,
+    required_ingredients_df,
+):
+    recipe_lines = [
+        (
+            f"- {row['name']}: 목표 {row['target_quantity']}"
+            f"{row['unit_type']} (기준 {row['base_unit_count']}{row['unit_type']})"
+        )
+        for _, row in session_recipes_df.iterrows()
+    ]
+
+    ingredient_lines = []
+    shopping_lines = []
+
+    for _, row in required_ingredients_df.iterrows():
+        required_quantity = float(row["required_quantity"])
+        usable_quantity = float(row["current_usable_stock_quantity"])
+        shortage_quantity = float(row["shortage_quantity"])
+        unit_price = float(row["unit_price"])
+        unit = row["unit"]
+
+        ingredient_lines.append(
+            (
+                f"- {row['ingredient_name']}: 필요 {required_quantity:.2f}{unit}, "
+                f"사용 가능 재고 {usable_quantity:.2f}{unit}, "
+                f"부족 {shortage_quantity:.2f}{unit}"
+            )
+        )
+
+        if shortage_quantity > 0:
+            shopping_lines.append(
+                (
+                    f"- {row['ingredient_name']}: {shortage_quantity:.2f}{unit}, "
+                    f"예상 구매 비용 {shortage_quantity * unit_price:,.0f}원"
+                )
+            )
+
+    if not shopping_lines:
+        shopping_lines.append("- 추가 구매가 필요한 재료 없음")
+
+    session_date = pd.to_datetime(
+        baking_session["session_date"]
+    ).strftime("%Y-%m-%d")
+
+    return f"""
+당신은 대학 베이킹 동아리의 세션 준비 도우미입니다.
+아래 데이터만 사용해 간결하고 실용적인 한국어 준비 요약을 작성하세요.
+재고 차감이나 구매가 이미 실행되었다고 가정하지 마세요.
+
+세션명: {baking_session['title']}
+세션 날짜: {session_date}
+
+선택 레시피:
+{chr(10).join(recipe_lines)}
+
+필요 재료와 사용 가능 재고:
+{chr(10).join(ingredient_lines)}
+
+부족 재료 및 장보기:
+{chr(10).join(shopping_lines)}
+
+다음 제목을 포함하세요:
+1. 세션 개요
+2. 반드시 구매할 재료
+3. 구매 우선순위
+4. 준비 체크리스트
+5. 재고 및 부족 주의사항
+
+각 항목은 짧은 불릿으로 작성하고, 데이터에 없는 내용을 추측하지 마세요.
+""".strip()
+
+
+def generate_session_preparation_summary(
+    baking_session,
+    session_recipes_df,
+    required_ingredients_df,
+):
+    client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
+    prompt = build_session_preparation_prompt(
+        baking_session,
+        session_recipes_df,
+        required_ingredients_df,
+    )
+    response = client.models.generate_content(
+        model=GEMINI_SUMMARY_MODEL,
+        contents=prompt,
+    )
+    summary = (response.text or "").strip()
+
+    if not summary:
+        raise RuntimeError("Gemini returned an empty response.")
+
+    return summary
+
+
 def show_session_detail(session_id: int):
     session_id = int(session_id)
 
@@ -1150,6 +1251,49 @@ def show_session_detail(session_id: int):
                 mime="text/csv",
                 key=f"download_shopping_list_{session_id}",
             )
+
+    st.divider()
+    section_title("AI 세션 준비 요약")
+
+    ai_summary_key = f"ai_session_preparation_summary_{session_id}"
+
+    if session_recipes_df.empty:
+        st.info(
+            "AI 세션 준비 요약을 생성하려면 먼저 세션 레시피를 등록해 주세요."
+        )
+    else:
+        try:
+            gemini_key_available = bool(st.secrets.get("GEMINI_API_KEY"))
+        except Exception:
+            gemini_key_available = False
+
+        if not gemini_key_available:
+            st.warning(
+                "GEMINI_API_KEY가 설정되지 않아 AI 요약을 생성할 수 없습니다."
+            )
+
+        if st.button(
+            "Gemini로 세션 준비 요약 생성",
+            disabled=not gemini_key_available,
+            key=f"generate_ai_session_summary_{session_id}",
+        ):
+            with st.spinner("Gemini가 세션 준비 내용을 정리하고 있습니다."):
+                try:
+                    st.session_state[ai_summary_key] = (
+                        generate_session_preparation_summary(
+                            baking_session,
+                            session_recipes_df,
+                            required_ingredients_df,
+                        )
+                    )
+                except Exception:
+                    st.error(
+                        "Gemini 요약을 생성하는 중 오류가 발생했습니다. "
+                        "API 설정과 네트워크 상태를 확인해 주세요."
+                    )
+
+        if ai_summary_key in st.session_state:
+            st.markdown(st.session_state[ai_summary_key])
 
     st.divider()
     section_title("FEFO 재고 차감 미리보기")
