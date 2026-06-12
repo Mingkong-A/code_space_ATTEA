@@ -759,6 +759,47 @@ def generate_session_preparation_summary(
     return summary
 
 
+def get_gemini_error_message(error):
+    error_text = str(error).lower()
+    status_code = getattr(error, "status_code", None)
+    error_code = getattr(error, "code", None)
+
+    if status_code in (401, 403) or error_code in (401, 403):
+        return (
+            "Gemini API 인증 또는 사용 권한을 확인할 수 없습니다. "
+            "Google AI Studio에서 키가 활성 상태인지 확인하고, "
+            "노출된 키라면 새 키로 교체해 주세요."
+        )
+
+    if status_code == 429 or error_code == 429 or "resource_exhausted" in error_text:
+        return (
+            "Gemini API 사용 한도에 도달했습니다. "
+            "잠시 후 다시 시도하거나 프로젝트 할당량을 확인해 주세요."
+        )
+
+    if status_code == 404 or error_code == 404 or "not_found" in error_text:
+        return (
+            "현재 프로젝트에서 요청한 Gemini 모델을 사용할 수 없습니다. "
+            "모델 접근 권한과 지원 지역을 확인해 주세요."
+        )
+
+    if (
+        status_code == 400
+        or error_code == 400
+        or "api key not valid" in error_text
+        or "invalid_argument" in error_text
+    ):
+        return (
+            "Gemini API 키가 유효하지 않거나 요청 설정이 올바르지 않습니다. "
+            "Google AI Studio에서 새 키를 발급해 다시 설정해 주세요."
+        )
+
+    return (
+        "Gemini 요약을 생성하는 중 오류가 발생했습니다. "
+        "API 설정과 네트워크 상태를 확인해 주세요."
+    )
+
+
 def show_session_detail(session_id: int):
     session_id = int(session_id)
 
@@ -1286,11 +1327,8 @@ def show_session_detail(session_id: int):
                             required_ingredients_df,
                         )
                     )
-                except Exception:
-                    st.error(
-                        "Gemini 요약을 생성하는 중 오류가 발생했습니다. "
-                        "API 설정과 네트워크 상태를 확인해 주세요."
-                    )
+                except Exception as error:
+                    st.error(get_gemini_error_message(error))
 
         if ai_summary_key in st.session_state:
             st.markdown(st.session_state[ai_summary_key])
@@ -1333,7 +1371,13 @@ def show_session_detail(session_id: int):
             ].fillna("-")
             fefo_display_df["재고 배치 ID"] = fefo_display_df[
                 "재고 배치 ID"
-            ].fillna("-")
+            ].map(
+                lambda batch_id: (
+                    "-"
+                    if pd.isna(batch_id)
+                    else str(int(batch_id))
+                )
+            )
 
             st.dataframe(
                 fefo_display_df,
