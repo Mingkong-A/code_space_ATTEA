@@ -80,6 +80,36 @@ def load_stock_batches():
         "재고 배치 데이터를 불러오는 중 오류가 발생했습니다."
     )
 
+
+def load_stock_deduction_history():
+    query = """
+        SELECT
+            logs.session_id,
+            sessions.title AS session_title,
+            sessions.session_date,
+            logs.ingredient_id,
+            im.name AS ingredient_name,
+            logs.stock_batch_id,
+            sb.expiration_date,
+            logs.deducted_quantity,
+            logs.created_at
+        FROM stock_deduction_logs logs
+        JOIN baking_sessions sessions
+            ON logs.session_id = sessions.id
+        JOIN ingredient_master im
+            ON logs.ingredient_id = im.id
+        JOIN stock_batches sb
+            ON logs.stock_batch_id = sb.id
+        ORDER BY logs.created_at DESC, logs.id DESC
+        LIMIT 500;
+    """
+
+    return run_query(
+        query,
+        "전체 재고 차감 이력을 불러오는 중 오류가 발생했습니다.",
+    )
+
+
 def add_stock_batch(ingredient_id, expiration_date, current_quantity):
     query = text("""
         INSERT INTO stock_batches (
@@ -574,3 +604,119 @@ else:
             use_container_width=True,
             hide_index=True
         )
+
+st.divider()
+section_title("전체 재고 차감 이력")
+
+deduction_history_df = load_stock_deduction_history()
+
+if deduction_history_df.empty:
+    st.info("등록된 재고 차감 이력이 없습니다.")
+else:
+    ingredient_label_map = {
+        row["ingredient_id"]: row["ingredient_name"]
+        for _, row in deduction_history_df[
+            ["ingredient_id", "ingredient_name"]
+        ].drop_duplicates().iterrows()
+    }
+    session_label_map = {
+        row["session_id"]: (
+            f"{row['session_title']} ({row['session_date']} / #{row['session_id']})"
+        )
+        for _, row in deduction_history_df[
+            ["session_id", "session_title", "session_date"]
+        ].drop_duplicates().iterrows()
+    }
+
+    history_filter_col1, history_filter_col2 = st.columns(2)
+
+    with history_filter_col1:
+        selected_history_ingredient = st.selectbox(
+            "재료 필터",
+            options=[None] + sorted(
+                ingredient_label_map.keys(),
+                key=lambda ingredient_id: ingredient_label_map[ingredient_id],
+            ),
+            format_func=lambda ingredient_id: (
+                "전체 재료"
+                if ingredient_id is None
+                else ingredient_label_map[ingredient_id]
+            ),
+            key="deduction_history_ingredient_filter",
+        )
+
+    with history_filter_col2:
+        selected_history_session = st.selectbox(
+            "세션 필터",
+            options=[None] + sorted(
+                session_label_map.keys(),
+                key=lambda session_id: session_label_map[session_id],
+            ),
+            format_func=lambda session_id: (
+                "전체 세션"
+                if session_id is None
+                else session_label_map[session_id]
+            ),
+            key="deduction_history_session_filter",
+        )
+
+    filtered_history_df = deduction_history_df.copy()
+
+    if selected_history_ingredient is not None:
+        filtered_history_df = filtered_history_df[
+            filtered_history_df["ingredient_id"] == selected_history_ingredient
+        ].copy()
+
+    if selected_history_session is not None:
+        filtered_history_df = filtered_history_df[
+            filtered_history_df["session_id"] == selected_history_session
+        ].copy()
+
+    if filtered_history_df.empty:
+        st.info("선택한 조건에 맞는 재고 차감 이력이 없습니다.")
+    else:
+        filtered_history_df["created_at"] = pd.to_datetime(
+            filtered_history_df["created_at"],
+            errors="coerce",
+        )
+        filtered_history_df = filtered_history_df.sort_values(
+            by="created_at",
+            ascending=False,
+        )
+        filtered_history_df["expiration_date"] = pd.to_datetime(
+            filtered_history_df["expiration_date"],
+            errors="coerce",
+        ).dt.strftime("%Y-%m-%d")
+        filtered_history_df["created_at"] = filtered_history_df[
+            "created_at"
+        ].dt.strftime("%Y-%m-%d %H:%M:%S")
+
+        history_display_df = filtered_history_df.rename(
+            columns={
+                "session_title": "세션명",
+                "ingredient_name": "재료명",
+                "stock_batch_id": "재고 배치 ID",
+                "expiration_date": "유통기한",
+                "deducted_quantity": "차감 수량",
+                "created_at": "차감 일시",
+            }
+        )
+
+        st.dataframe(
+            history_display_df[
+                [
+                    "세션명",
+                    "재료명",
+                    "재고 배치 ID",
+                    "유통기한",
+                    "차감 수량",
+                    "차감 일시",
+                ]
+            ],
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                "차감 수량": st.column_config.NumberColumn(format="%.2f"),
+            },
+        )
+
