@@ -737,11 +737,12 @@ def build_session_preparation_prompt(
 
 
 def generate_session_preparation_summary(
+    api_key,
     baking_session,
     session_recipes_df,
     required_ingredients_df,
 ):
-    client = genai.Client(api_key=st.secrets["GEMINI_API_KEY"])
+    client = genai.Client(api_key=api_key)
     prompt = build_session_preparation_prompt(
         baking_session,
         session_recipes_df,
@@ -760,7 +761,8 @@ def generate_session_preparation_summary(
 
 
 def get_gemini_error_message(error):
-    error_text = str(error).lower()
+    error_message = str(error).strip()
+    error_text = error_message.lower()
     status_code = getattr(error, "status_code", None)
     error_code = getattr(error, "code", None)
 
@@ -794,10 +796,11 @@ def get_gemini_error_message(error):
             "Google AI Studio에서 새 키를 발급해 다시 설정해 주세요."
         )
 
-    return (
-        "Gemini 요약을 생성하는 중 오류가 발생했습니다. "
-        "API 설정과 네트워크 상태를 확인해 주세요."
-    )
+    safe_error_message = error_message.replace("\n", " ")[:500]
+    if safe_error_message:
+        return f"Gemini API 호출에 실패했습니다: {safe_error_message}"
+
+    return "Gemini API 호출에 실패했습니다. 잠시 후 다시 시도해 주세요."
 
 
 def show_session_detail(session_id: int):
@@ -1304,9 +1307,11 @@ def show_session_detail(session_id: int):
         )
     else:
         try:
-            gemini_key_available = bool(st.secrets.get("GEMINI_API_KEY"))
+            gemini_api_key = st.secrets.get("GEMINI_API_KEY")
         except Exception:
-            gemini_key_available = False
+            gemini_api_key = None
+
+        gemini_key_available = bool(gemini_api_key)
 
         if not gemini_key_available:
             st.warning(
@@ -1322,6 +1327,7 @@ def show_session_detail(session_id: int):
                 try:
                     st.session_state[ai_summary_key] = (
                         generate_session_preparation_summary(
+                            gemini_api_key,
                             baking_session,
                             session_recipes_df,
                             required_ingredients_df,
