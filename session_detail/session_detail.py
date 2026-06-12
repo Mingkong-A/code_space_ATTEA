@@ -111,6 +111,7 @@ def load_required_ingredients(session_id: int):
             im.name AS ingredient_name,
             required.required_quantity,
             im.unit,
+            im.unit_price,
             COALESCE(stock.current_usable_stock_quantity, 0) AS current_usable_stock_quantity,
             GREATEST(
                 required.required_quantity
@@ -1041,7 +1042,17 @@ def show_session_detail(session_id: int):
         )
 
         st.dataframe(
-            ingredient_summary_df,
+            ingredient_summary_df[
+                [
+                    "재료명",
+                    "필요 수량",
+                    "단위",
+                    "사용 가능 재고 수량",
+                    "부족 수량",
+                    "재고 상태",
+                    "예상 비용",
+                ]
+            ],
             use_container_width=True,
             hide_index=True,
             column_config={
@@ -1073,6 +1084,72 @@ def show_session_detail(session_id: int):
             )
         else:
             st.success("사용 가능 재고로 필요한 재료를 모두 충당할 수 있습니다.")
+
+    st.divider()
+    section_title("장보기 리스트")
+
+    if session_recipes_df.empty:
+        st.info("장보기 리스트를 생성하려면 먼저 세션 레시피를 등록해 주세요.")
+    elif required_ingredients_df.empty:
+        st.info("등록된 세션 레시피에 필요한 재료 정보가 없습니다.")
+    else:
+        shopping_list_df = required_ingredients_df[
+            required_ingredients_df["shortage_quantity"] > 0
+        ].copy()
+
+        if shopping_list_df.empty:
+            st.success(
+                "현재 재고로 세션 진행이 가능하므로 추가 구매가 필요하지 않습니다."
+            )
+        else:
+            shopping_list_df["estimated_purchase_cost"] = (
+                shopping_list_df["shortage_quantity"]
+                * shopping_list_df["unit_price"]
+            )
+            total_purchase_cost = shopping_list_df[
+                "estimated_purchase_cost"
+            ].sum()
+
+            shopping_display_df = shopping_list_df.rename(
+                columns={
+                    "ingredient_name": "재료명",
+                    "shortage_quantity": "부족 수량",
+                    "unit": "단위",
+                    "unit_price": "기준 단가",
+                    "estimated_purchase_cost": "예상 구매 비용",
+                }
+            )[
+                ["재료명", "부족 수량", "단위", "기준 단가", "예상 구매 비용"]
+            ]
+
+            st.dataframe(
+                shopping_display_df,
+                use_container_width=True,
+                hide_index=True,
+                column_config={
+                    "부족 수량": st.column_config.NumberColumn(format="%.2f"),
+                    "기준 단가": st.column_config.NumberColumn(format="₩ %.0f"),
+                    "예상 구매 비용": st.column_config.NumberColumn(
+                        format="₩ %.0f",
+                    ),
+                },
+            )
+            st.metric(
+                "총 예상 구매 비용",
+                f"{total_purchase_cost:,.0f}원",
+            )
+
+            shopping_csv = shopping_display_df.to_csv(
+                index=False,
+                encoding="utf-8-sig",
+            )
+            st.download_button(
+                "장보기 리스트 CSV 다운로드",
+                data=shopping_csv.encode("utf-8-sig"),
+                file_name=f"session_{session_id}_shopping_list.csv",
+                mime="text/csv",
+                key=f"download_shopping_list_{session_id}",
+            )
 
     st.divider()
     section_title("FEFO 재고 차감 미리보기")
