@@ -145,6 +145,81 @@ def load_required_ingredients(session_id: int):
     )
 
 
+def build_fefo_deduction_plan(required_df, stock_df):
+    preview_columns = [
+        "ingredient_id",
+        "ingredient_name",
+        "stock_batch_id",
+        "expiration_date",
+        "available_quantity",
+        "planned_deduction_quantity",
+        "remaining_quantity",
+        "unit",
+    ]
+    preview_rows = []
+    shortage_details = []
+
+    for _, ingredient in required_df.iterrows():
+        ingredient_id = ingredient["ingredient_id"]
+        ingredient_name = ingredient["ingredient_name"]
+        unit = ingredient["unit"]
+        remaining_required = float(ingredient["required_quantity"])
+
+        if stock_df.empty:
+            ingredient_batches = stock_df
+        else:
+            ingredient_batches = stock_df[
+                stock_df["ingredient_id"].astype(str) == str(ingredient_id)
+            ]
+
+        for _, batch in ingredient_batches.iterrows():
+            if remaining_required <= 1e-9:
+                break
+
+            available_quantity = float(batch["available_quantity"])
+            planned_deduction = min(available_quantity, remaining_required)
+
+            preview_rows.append(
+                {
+                    "ingredient_id": ingredient_id,
+                    "ingredient_name": ingredient_name,
+                    "stock_batch_id": batch["stock_batch_id"],
+                    "expiration_date": batch["expiration_date"],
+                    "available_quantity": available_quantity,
+                    "planned_deduction_quantity": planned_deduction,
+                    "remaining_quantity": available_quantity - planned_deduction,
+                    "unit": unit,
+                }
+            )
+            remaining_required -= planned_deduction
+
+        if remaining_required > 1e-9:
+            shortage_details.append(
+                {
+                    "ingredient_id": ingredient_id,
+                    "ingredient_name": ingredient_name,
+                    "shortage_quantity": remaining_required,
+                    "unit": unit,
+                }
+            )
+
+            if ingredient_batches.empty:
+                preview_rows.append(
+                    {
+                        "ingredient_id": ingredient_id,
+                        "ingredient_name": ingredient_name,
+                        "stock_batch_id": None,
+                        "expiration_date": None,
+                        "available_quantity": 0.0,
+                        "planned_deduction_quantity": 0.0,
+                        "remaining_quantity": 0.0,
+                        "unit": unit,
+                    }
+                )
+
+    return pd.DataFrame(preview_rows, columns=preview_columns), shortage_details
+
+
 def load_fefo_deduction_preview(session_id: int):
     session_id = int(session_id)
 
@@ -176,18 +251,8 @@ def load_fefo_deduction_preview(session_id: int):
         "FEFO 미리보기에 필요한 재료 정보를 불러오는 중 오류가 발생했습니다.",
     )
 
-    preview_columns = [
-        "ingredient_name",
-        "stock_batch_id",
-        "expiration_date",
-        "available_quantity",
-        "planned_deduction_quantity",
-        "remaining_quantity",
-        "unit",
-    ]
-
     if required_df.empty:
-        return pd.DataFrame(columns=preview_columns), []
+        return build_fefo_deduction_plan(required_df, pd.DataFrame())
 
     stock_query = """
         SELECT
@@ -205,65 +270,215 @@ def load_fefo_deduction_preview(session_id: int):
         "FEFO 미리보기에 필요한 재고 배치를 불러오는 중 오류가 발생했습니다.",
     )
 
-    preview_rows = []
-    shortage_details = []
+    return build_fefo_deduction_plan(required_df, stock_df)
 
-    for _, ingredient in required_df.iterrows():
-        ingredient_id = ingredient["ingredient_id"]
-        ingredient_name = ingredient["ingredient_name"]
-        unit = ingredient["unit"]
-        remaining_required = float(ingredient["required_quantity"])
 
-        if stock_df.empty:
-            ingredient_batches = stock_df
-        else:
-            ingredient_batches = stock_df[
-                stock_df["ingredient_id"].astype(str) == str(ingredient_id)
-            ]
+def session_has_deduction_logs(session_id: int):
+    query = f"""
+        SELECT COUNT(*) AS deduction_log_count
+        FROM stock_deduction_logs
+        WHERE session_id = {int(session_id)};
+    """
+    logs_df = run_query(
+        query,
+        "재고 차감 이력을 확인하는 중 오류가 발생했습니다.",
+    )
 
-        for _, batch in ingredient_batches.iterrows():
-            if remaining_required <= 0:
-                break
+    if logs_df.empty:
+        return None
 
-            available_quantity = float(batch["available_quantity"])
-            planned_deduction = min(available_quantity, remaining_required)
+    return int(logs_df.loc[0, "deduction_log_count"]) > 0
 
-            preview_rows.append(
-                {
-                    "ingredient_name": ingredient_name,
-                    "stock_batch_id": batch["stock_batch_id"],
-                    "expiration_date": batch["expiration_date"],
-                    "available_quantity": available_quantity,
-                    "planned_deduction_quantity": planned_deduction,
-                    "remaining_quantity": available_quantity - planned_deduction,
-                    "unit": unit,
-                }
-            )
-            remaining_required -= planned_deduction
 
-        if remaining_required > 1e-9:
-            shortage_details.append(
-                {
-                    "ingredient_name": ingredient_name,
-                    "shortage_quantity": remaining_required,
-                    "unit": unit,
-                }
-            )
+def execute_fefo_deduction(session_id: int):
+    session_id = int(session_id)
+    conn = get_connection()
 
-            if ingredient_batches.empty:
-                preview_rows.append(
-                    {
-                        "ingredient_name": ingredient_name,
-                        "stock_batch_id": None,
-                        "expiration_date": None,
-                        "available_quantity": 0.0,
-                        "planned_deduction_quantity": 0.0,
-                        "remaining_quantity": 0.0,
-                        "unit": unit,
-                    }
+    session_status_query = text("""
+        SELECT status
+        FROM baking_sessions
+        WHERE id = :session_id
+        FOR UPDATE;
+    """)
+    log_check_query = text("""
+        SELECT COUNT(*) AS deduction_log_count
+        FROM stock_deduction_logs
+        WHERE session_id = :session_id;
+    """)
+    required_query = text("""
+        SELECT
+            ri.ingredient_id,
+            im.name AS ingredient_name,
+            im.unit,
+            SUM(
+                ri.required_quantity
+                * (
+                    sr.target_quantity::numeric
+                    / NULLIF(r.base_unit_count, 0)
                 )
+            ) AS required_quantity
+        FROM session_recipes sr
+        JOIN recipes r
+            ON sr.recipe_id = r.id
+        JOIN recipe_ingredients ri
+            ON sr.recipe_id = ri.recipe_id
+        JOIN ingredient_master im
+            ON ri.ingredient_id = im.id
+        WHERE sr.session_id = :session_id
+        GROUP BY ri.ingredient_id, im.name, im.unit
+        ORDER BY im.name;
+    """)
+    stock_query = text("""
+        SELECT
+            sb.id AS stock_batch_id,
+            sb.ingredient_id,
+            sb.expiration_date,
+            sb.current_quantity AS available_quantity
+        FROM stock_batches sb
+        WHERE sb.current_quantity > 0
+          AND sb.expiration_date >= CURRENT_DATE
+          AND sb.ingredient_id IN (
+              SELECT DISTINCT ri.ingredient_id
+              FROM session_recipes sr
+              JOIN recipe_ingredients ri
+                  ON sr.recipe_id = ri.recipe_id
+              WHERE sr.session_id = :session_id
+          )
+        ORDER BY sb.ingredient_id, sb.expiration_date ASC, sb.id ASC
+        FOR UPDATE OF sb;
+    """)
+    update_stock_query = text("""
+        UPDATE stock_batches
+        SET current_quantity = current_quantity - :deducted_quantity
+        WHERE id = :stock_batch_id
+          AND current_quantity >= :deducted_quantity;
+    """)
+    insert_log_query = text("""
+        INSERT INTO stock_deduction_logs (
+            session_id,
+            stock_batch_id,
+            ingredient_id,
+            deducted_quantity
+        )
+        VALUES (
+            :session_id,
+            :stock_batch_id,
+            :ingredient_id,
+            :deducted_quantity
+        );
+    """)
+    complete_session_query = text("""
+        UPDATE baking_sessions
+        SET status = 'completed'
+        WHERE id = :session_id
+          AND status <> 'completed';
+    """)
 
-    return pd.DataFrame(preview_rows, columns=preview_columns), shortage_details
+    try:
+        with conn.session as session:
+            try:
+                session_row = session.execute(
+                    session_status_query,
+                    {"session_id": session_id},
+                ).mappings().first()
+    
+                if session_row is None:
+                    session.rollback()
+                    return False, "선택한 베이킹 세션을 찾을 수 없습니다."
+    
+                if session_row["status"] == "completed":
+                    session.rollback()
+                    return False, "이미 완료된 세션은 재고를 차감할 수 없습니다."
+    
+                deduction_log_count = session.execute(
+                    log_check_query,
+                    {"session_id": session_id},
+                ).scalar_one()
+    
+                if int(deduction_log_count) > 0:
+                    session.rollback()
+                    return False, "이미 재고 차감 이력이 있는 세션입니다."
+    
+                required_rows = session.execute(
+                    required_query,
+                    {"session_id": session_id},
+                ).mappings().all()
+                required_df = pd.DataFrame(required_rows)
+    
+                if required_df.empty:
+                    session.rollback()
+                    return False, "차감할 필요 재료 정보가 없습니다."
+    
+                stock_rows = session.execute(
+                    stock_query,
+                    {"session_id": session_id},
+                ).mappings().all()
+                stock_df = pd.DataFrame(stock_rows)
+    
+                deduction_plan, shortages = build_fefo_deduction_plan(
+                    required_df,
+                    stock_df,
+                )
+    
+                if shortages:
+                    session.rollback()
+                    shortage_text = ", ".join(
+                        (
+                            f"{item['ingredient_name']} "
+                            f"{item['shortage_quantity']:.2f}{item['unit']}"
+                        )
+                        for item in shortages
+                    )
+                    return False, f"사용 가능 재고가 부족합니다: {shortage_text}"
+    
+                deduction_rows = deduction_plan[
+                    deduction_plan["planned_deduction_quantity"] > 1e-9
+                ]
+    
+                for _, deduction in deduction_rows.iterrows():
+                    parameters = {
+                        "session_id": session_id,
+                        "stock_batch_id": int(deduction["stock_batch_id"]),
+                        "ingredient_id": int(deduction["ingredient_id"]),
+                        "deducted_quantity": float(
+                            deduction["planned_deduction_quantity"]
+                        ),
+                    }
+                    update_result = session.execute(
+                        update_stock_query,
+                        parameters,
+                    )
+    
+                    if update_result.rowcount != 1:
+                        raise RuntimeError(
+                            "재고 배치 수량이 변경되어 차감을 완료할 수 없습니다."
+                        )
+    
+                    session.execute(insert_log_query, parameters)
+    
+                complete_result = session.execute(
+                    complete_session_query,
+                    {"session_id": session_id},
+                )
+    
+                if complete_result.rowcount != 1:
+                    raise RuntimeError(
+                        "세션 상태가 변경되어 완료 처리할 수 없습니다."
+                    )
+    
+                session.commit()
+            except Exception:
+                session.rollback()
+                raise
+
+        return True, "FEFO 방식으로 재고를 차감하고 세션을 완료했습니다."
+
+    except Exception:
+        st.error(
+            "FEFO 재고 차감 중 오류가 발생했습니다. "
+            "모든 변경 사항이 취소되었습니다."
+        )
+        return False, None
 
 
 def update_session(session_id, session_date, title, status, memo):
@@ -837,6 +1052,9 @@ def show_session_detail(session_id: int):
     st.divider()
     section_title("FEFO 재고 차감 미리보기")
 
+    fefo_preview_df = pd.DataFrame()
+    fefo_shortages = []
+
     if session_recipes_df.empty:
         st.info("FEFO 미리보기를 생성하려면 먼저 세션 레시피를 등록해 주세요.")
     elif required_ingredients_df.empty:
@@ -847,7 +1065,9 @@ def show_session_detail(session_id: int):
         if fefo_preview_df.empty:
             st.info("FEFO 미리보기에 표시할 사용 가능 재고 배치가 없습니다.")
         else:
-            fefo_display_df = fefo_preview_df.rename(
+            fefo_display_df = fefo_preview_df.drop(
+                columns=["ingredient_id"]
+            ).rename(
                 columns={
                     "ingredient_name": "재료명",
                     "stock_batch_id": "재고 배치 ID",
@@ -906,3 +1126,63 @@ def show_session_detail(session_id: int):
     st.info(
         "FEFO 표는 읽기 전용 미리보기입니다. 재고 수량과 거래 내역은 변경되지 않습니다."
     )
+
+    st.divider()
+    section_title("FEFO 재고 차감 실행")
+
+    deduction_log_status = session_has_deduction_logs(session_id)
+    already_deducted = deduction_log_status is True
+    log_check_failed = deduction_log_status is None
+    session_completed = baking_session["status"] == "completed"
+    deduction_blocked = (
+        session_completed
+        or already_deducted
+        or log_check_failed
+        or session_recipes_df.empty
+        or required_ingredients_df.empty
+        or fefo_preview_df.empty
+        or bool(fefo_shortages)
+    )
+
+    if session_completed:
+        st.info("이미 완료된 세션이므로 FEFO 재고 차감을 실행할 수 없습니다.")
+    elif already_deducted:
+        st.info("이미 재고 차감 이력이 있는 세션이므로 중복 차감할 수 없습니다.")
+    elif log_check_failed:
+        st.warning("재고 차감 이력을 확인할 수 없어 실행을 안전하게 중단했습니다.")
+    elif session_recipes_df.empty:
+        st.info("재고를 차감하려면 먼저 세션 레시피를 등록해 주세요.")
+    elif required_ingredients_df.empty:
+        st.info("차감할 필요 재료 정보가 없습니다.")
+    elif fefo_preview_df.empty:
+        st.warning("FEFO 차감 계획을 생성할 수 없어 실행을 중단했습니다.")
+    elif fefo_shortages:
+        st.warning("재고가 부족한 재료가 있어 FEFO 재고 차감을 실행할 수 없습니다.")
+    else:
+        danger_notice(
+            "실제 재고 차감",
+            (
+                "미리보기의 FEFO 순서대로 실제 재고 수량을 차감하고 "
+                "차감 로그를 기록한 뒤 세션을 완료 처리합니다."
+            ),
+        )
+
+    confirm_fefo_deduction = st.checkbox(
+        "실제 재고가 변경되며 이 작업을 되돌릴 수 없음을 확인했습니다.",
+        disabled=deduction_blocked,
+        key=f"confirm_fefo_deduction_{session_id}",
+    )
+
+    if st.button(
+        "FEFO 방식으로 재고 차감 및 세션 완료",
+        disabled=deduction_blocked or not confirm_fefo_deduction,
+        type="primary",
+        key=f"execute_fefo_deduction_{session_id}",
+    ):
+        is_success, message = execute_fefo_deduction(session_id)
+
+        if is_success:
+            st.session_state["session_detail_success"] = message
+            st.rerun()
+        elif message:
+            st.warning(message)
