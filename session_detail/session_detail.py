@@ -145,6 +145,127 @@ def load_required_ingredients(session_id: int):
     )
 
 
+def load_fefo_deduction_preview(session_id: int):
+    session_id = int(session_id)
+
+    required_query = f"""
+        SELECT
+            ri.ingredient_id,
+            im.name AS ingredient_name,
+            im.unit,
+            SUM(
+                ri.required_quantity
+                * (
+                    sr.target_quantity::numeric
+                    / NULLIF(r.base_unit_count, 0)
+                )
+            ) AS required_quantity
+        FROM session_recipes sr
+        JOIN recipes r
+            ON sr.recipe_id = r.id
+        JOIN recipe_ingredients ri
+            ON sr.recipe_id = ri.recipe_id
+        JOIN ingredient_master im
+            ON ri.ingredient_id = im.id
+        WHERE sr.session_id = {session_id}
+        GROUP BY ri.ingredient_id, im.name, im.unit
+        ORDER BY im.name;
+    """
+    required_df = run_query(
+        required_query,
+        "FEFO 미리보기에 필요한 재료 정보를 불러오는 중 오류가 발생했습니다.",
+    )
+
+    preview_columns = [
+        "ingredient_name",
+        "stock_batch_id",
+        "expiration_date",
+        "available_quantity",
+        "planned_deduction_quantity",
+        "remaining_quantity",
+        "unit",
+    ]
+
+    if required_df.empty:
+        return pd.DataFrame(columns=preview_columns), []
+
+    stock_query = """
+        SELECT
+            id AS stock_batch_id,
+            ingredient_id,
+            expiration_date,
+            current_quantity AS available_quantity
+        FROM stock_batches
+        WHERE current_quantity > 0
+          AND expiration_date >= CURRENT_DATE
+        ORDER BY ingredient_id, expiration_date ASC, id ASC;
+    """
+    stock_df = run_query(
+        stock_query,
+        "FEFO 미리보기에 필요한 재고 배치를 불러오는 중 오류가 발생했습니다.",
+    )
+
+    preview_rows = []
+    shortage_details = []
+
+    for _, ingredient in required_df.iterrows():
+        ingredient_id = ingredient["ingredient_id"]
+        ingredient_name = ingredient["ingredient_name"]
+        unit = ingredient["unit"]
+        remaining_required = float(ingredient["required_quantity"])
+
+        if stock_df.empty:
+            ingredient_batches = stock_df
+        else:
+            ingredient_batches = stock_df[
+                stock_df["ingredient_id"].astype(str) == str(ingredient_id)
+            ]
+
+        for _, batch in ingredient_batches.iterrows():
+            if remaining_required <= 0:
+                break
+
+            available_quantity = float(batch["available_quantity"])
+            planned_deduction = min(available_quantity, remaining_required)
+
+            preview_rows.append(
+                {
+                    "ingredient_name": ingredient_name,
+                    "stock_batch_id": batch["stock_batch_id"],
+                    "expiration_date": batch["expiration_date"],
+                    "available_quantity": available_quantity,
+                    "planned_deduction_quantity": planned_deduction,
+                    "remaining_quantity": available_quantity - planned_deduction,
+                    "unit": unit,
+                }
+            )
+            remaining_required -= planned_deduction
+
+        if remaining_required > 1e-9:
+            shortage_details.append(
+                {
+                    "ingredient_name": ingredient_name,
+                    "shortage_quantity": remaining_required,
+                    "unit": unit,
+                }
+            )
+
+            if ingredient_batches.empty:
+                preview_rows.append(
+                    {
+                        "ingredient_name": ingredient_name,
+                        "stock_batch_id": None,
+                        "expiration_date": None,
+                        "available_quantity": 0.0,
+                        "planned_deduction_quantity": 0.0,
+                        "remaining_quantity": 0.0,
+                        "unit": unit,
+                    }
+                )
+
+    return pd.DataFrame(preview_rows, columns=preview_columns), shortage_details
+
+
 def update_session(session_id, session_date, title, status, memo):
     query = text("""
         UPDATE baking_sessions
@@ -713,4 +834,75 @@ def show_session_detail(session_id: int):
         else:
             st.success("사용 가능 재고로 필요한 재료를 모두 충당할 수 있습니다.")
 
-    st.info("필요 재료 요약은 조회용입니다. 세션 완료 처리 시에도 재고는 자동 차감되지 않습니다.")
+    st.divider()
+    section_title("FEFO 재고 차감 미리보기")
+
+    if session_recipes_df.empty:
+        st.info("FEFO 미리보기를 생성하려면 먼저 세션 레시피를 등록해 주세요.")
+    elif required_ingredients_df.empty:
+        st.info("등록된 세션 레시피에 필요한 재료 정보가 없어 FEFO 미리보기를 생성할 수 없습니다.")
+    else:
+        fefo_preview_df, fefo_shortages = load_fefo_deduction_preview(session_id)
+
+        if fefo_preview_df.empty:
+            st.info("FEFO 미리보기에 표시할 사용 가능 재고 배치가 없습니다.")
+        else:
+            fefo_display_df = fefo_preview_df.rename(
+                columns={
+                    "ingredient_name": "재료명",
+                    "stock_batch_id": "재고 배치 ID",
+                    "expiration_date": "유통기한",
+                    "available_quantity": "사용 가능 수량",
+                    "planned_deduction_quantity": "예정 차감 수량",
+                    "remaining_quantity": "차감 후 잔여 수량",
+                    "unit": "단위",
+                }
+            )
+            fefo_display_df["유통기한"] = pd.to_datetime(
+                fefo_display_df["유통기한"],
+                errors="coerce",
+            ).dt.strftime("%Y-%m-%d")
+            fefo_display_df["유통기한"] = fefo_display_df[
+                "유통기한"
+            ].fillna("-")
+            fefo_display_df["재고 배치 ID"] = fefo_display_df[
+                "재고 배치 ID"
+            ].fillna("-")
+
+            st.dataframe(
+                fefo_display_df,
+                use_container_width=True,
+                hide_index=True,
+                column_config={
+                    "사용 가능 수량": st.column_config.NumberColumn(
+                        format="%.2f",
+                    ),
+                    "예정 차감 수량": st.column_config.NumberColumn(
+                        format="%.2f",
+                    ),
+                    "차감 후 잔여 수량": st.column_config.NumberColumn(
+                        format="%.2f",
+                    ),
+                },
+            )
+
+        if fefo_shortages:
+            shortage_text = ", ".join(
+                (
+                    f"{item['ingredient_name']} "
+                    f"{item['shortage_quantity']:.2f}{item['unit']}"
+                )
+                for item in fefo_shortages
+            )
+            st.warning(
+                "사용 가능한 재고 배치만으로 충당할 수 없는 재료가 있습니다: "
+                f"{shortage_text}"
+            )
+        else:
+            st.success(
+                "모든 필요 재료를 유통기한이 빠른 재고 배치부터 충당할 수 있습니다."
+            )
+
+    st.info(
+        "FEFO 표는 읽기 전용 미리보기입니다. 재고 수량과 거래 내역은 변경되지 않습니다."
+    )
