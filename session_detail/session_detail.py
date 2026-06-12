@@ -760,8 +760,10 @@ def generate_session_preparation_summary(
     return summary
 
 
-def get_gemini_error_message(error):
+def get_gemini_error_message(error, api_key=None):
     error_message = str(error).strip()
+    if api_key:
+        error_message = error_message.replace(str(api_key), "[REDACTED]")
     error_text = error_message.lower()
     status_code = getattr(error, "status_code", None)
     error_code = getattr(error, "code", None)
@@ -1334,7 +1336,9 @@ def show_session_detail(session_id: int):
                         )
                     )
                 except Exception as error:
-                    st.error(get_gemini_error_message(error))
+                    st.error(
+                        get_gemini_error_message(error, gemini_api_key)
+                    )
 
         if ai_summary_key in st.session_state:
             st.markdown(st.session_state[ai_summary_key])
