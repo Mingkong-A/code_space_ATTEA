@@ -111,7 +111,7 @@ def load_required_ingredients(session_id: int):
             im.name AS ingredient_name,
             required.required_quantity,
             im.unit,
-            im.unit_price,
+            COALESCE(im.unit_price, 0) AS unit_price,
             COALESCE(stock.current_usable_stock_quantity, 0) AS current_usable_stock_quantity,
             GREATEST(
                 required.required_quantity
