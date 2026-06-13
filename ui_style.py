@@ -634,6 +634,7 @@ def render_top_nav(active_page):
         ("Export Center", "데이터 내보내기", "/데이터_내보내기"),
         ("Recipe Cost Analysis", "레시피 원가 분석", "/레시피_원가_분석"),
         ("Global Search", "통합 검색", "/통합_검색"),
+        ("Purchase Plan", "구매 계획", "/구매_계획"),
     ]
 
     nav_links = []
