@@ -642,6 +642,11 @@ def render_top_nav(active_page):
             "레시피 배합 계산기",
             "/레시피_배합_계산기",
         ),
+        (
+            "Session Inventory Conflict",
+            "세션 재고 충돌 분석",
+            "/세션_재고_충돌_분석",
+        ),
     ]
 
     nav_links = []
