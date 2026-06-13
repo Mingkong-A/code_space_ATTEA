@@ -131,20 +131,51 @@ def get_budget_summary():
         """
         SELECT
             COALESCE(
-                SUM(CASE WHEN type IN ('income', '수입') THEN amount ELSE 0 END),
+                SUM(
+                    CASE
+                        WHEN type IN ('income', '수입')
+                        THEN amount
+                        ELSE 0
+                    END
+                ),
                 0
             ) AS total_income,
             COALESCE(
-                SUM(CASE WHEN type IN ('expense', '지출') THEN amount ELSE 0 END),
+                SUM(
+                    CASE
+                        WHEN type IN ('expense', '지출')
+                         AND COALESCE(description, '')
+                            NOT ILIKE '%재고 폐기%'
+                        THEN amount
+                        ELSE 0
+                    END
+                ),
                 0
-            ) AS total_expense
+            ) AS total_expense,
+            COALESCE(
+                SUM(
+                    CASE
+                        WHEN type IN ('loss', '손실')
+                          OR (
+                            type IN ('expense', '지출')
+                            AND COALESCE(description, '')
+                                ILIKE '%재고 폐기%'
+                          )
+                        THEN amount
+                        ELSE 0
+                    END
+                ),
+                0
+            ) AS total_loss
         FROM transactions;
         """,
         "전체 예산 현황을 불러오는 중 오류가 발생했습니다.",
     )
     total_income = float(get_scalar(df, "total_income"))
     total_expense = float(get_scalar(df, "total_expense"))
-    return total_income, total_expense, total_income - total_expense
+    total_loss = float(get_scalar(df, "total_loss"))
+    current_balance = total_income - total_expense - total_loss
+    return total_income, total_expense, total_loss, current_balance
 
 
 def get_transaction_date_column():
@@ -319,7 +350,12 @@ expense_amount, expense_metric_label = get_expense_summary(
 completed_session_count = get_completed_session_count()
 member_count = get_member_count()
 upcoming_session_count = get_upcoming_session_count()
-total_income, total_expense, budget_balance = get_budget_summary()
+(
+    total_income,
+    total_expense,
+    total_loss,
+    budget_balance,
+) = get_budget_summary()
 
 total_stock_value = float(
     get_scalar(inventory_metrics_df, "total_stock_value")
@@ -519,12 +555,18 @@ with operations_col1:
 with operations_col2:
     st.metric("다가오는 세션", f"{upcoming_session_count}건")
 
-budget_col1, budget_col2, budget_col3 = st.columns(3)
+budget_col1, budget_col2, budget_col3, budget_col4 = st.columns(4)
 with budget_col1:
     st.metric("총 수입", f"{total_income:,.0f}원")
 with budget_col2:
-    st.metric("총 지출", f"{total_expense:,.0f}원")
+    st.metric(
+        "총 지출",
+        f"{total_expense:,.0f}원",
+        help="재고 폐기로 기록된 expense는 손실 금액에만 포함합니다.",
+    )
 with budget_col3:
+    st.metric("총 손실·폐기", f"{total_loss:,.0f}원")
+with budget_col4:
     st.metric("현재 잔액", f"{budget_balance:,.0f}원")
 
 if budget_balance < 0:
