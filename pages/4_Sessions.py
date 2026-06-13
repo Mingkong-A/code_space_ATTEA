@@ -165,7 +165,7 @@ def copy_baking_session(
             member_id,
             CASE
                 WHEN :copy_member_roles THEN role
-                ELSE NULL
+                ELSE ''
             END
         FROM session_members
         WHERE session_id = :source_session_id;
