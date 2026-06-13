@@ -1,6 +1,6 @@
 import streamlit as st
 
-from ui_style import apply_custom_style, render_top_nav
+from ui_style import apply_custom_style, render_grouped_sidebar_nav, render_top_nav
 
 
 st.set_page_config(
@@ -9,6 +9,7 @@ st.set_page_config(
 )
 
 apply_custom_style()
+render_grouped_sidebar_nav(active_page="User Guide")
 render_top_nav("User Guide")
 
 st.title("ASBO 사용 가이드")
