@@ -36,9 +36,13 @@ SESSION_ROLE_LABELS = {
 }
 
 
+def score_value(value):
+    return 0.0 if pd.isna(value) else float(value)
+
+
 def recommend_role(base_role, pastry_score, bakery_score):
-    pastry = 0.0 if pd.isna(pastry_score) else float(pastry_score)
-    bakery = 0.0 if pd.isna(bakery_score) else float(bakery_score)
+    pastry = score_value(pastry_score)
+    bakery = score_value(bakery_score)
     leadership_roles = {"회장", "부회장", "운영진"}
     leadership_note = (
         " 및 역할 균형 조정"
@@ -173,8 +177,8 @@ def build_team_advice_prompt(baking_session, team_df):
             (
                 f"- {row['member_name']}: 기본 역할 {row['base_role']}, "
                 f"세션 역할 {SESSION_ROLE_LABELS.get(row['session_role'], row['session_role'])}, "
-                f"제과 {float(row['pastry_score'] or 0):.0f}점, "
-                f"제빵 {float(row['bakery_score'] or 0):.0f}점, "
+                f"제과 {score_value(row['pastry_score']):.0f}점, "
+                f"제빵 {score_value(row['bakery_score']):.0f}점, "
                 f"총 참여 {int(row['participation_count'])}회, "
                 f"규칙 기반 제안 {row['recommended_role']}"
             )
