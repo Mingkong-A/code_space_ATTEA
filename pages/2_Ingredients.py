@@ -221,6 +221,114 @@ def register_ingredient_purchase(
         return False
 
 
+def adjust_stock_batch(
+    stock_batch_id,
+    adjustment_quantity,
+    reason,
+    memo,
+):
+    lock_query = text("""
+        SELECT
+            sb.current_quantity,
+            COALESCE(im.unit_price, 0) AS unit_price,
+            im.name AS ingredient_name,
+            im.unit
+        FROM stock_batches sb
+        JOIN ingredient_master im
+            ON sb.ingredient_id = im.id
+        WHERE sb.id = :stock_batch_id
+        FOR UPDATE;
+    """)
+    update_query = text("""
+        UPDATE stock_batches
+        SET current_quantity = current_quantity - :adjustment_quantity
+        WHERE id = :stock_batch_id
+          AND current_quantity >= :adjustment_quantity;
+    """)
+    transaction_query = text("""
+        INSERT INTO transactions (
+            type,
+            amount,
+            description
+        )
+        VALUES (
+            'expense',
+            :amount,
+            :description
+        );
+    """)
+
+    try:
+        conn = get_connection()
+
+        with conn.session as session:
+            try:
+                batch = session.execute(
+                    lock_query,
+                    {"stock_batch_id": stock_batch_id},
+                ).mappings().first()
+
+                if batch is None:
+                    raise ValueError("stock batch not found")
+
+                current_quantity = float(batch["current_quantity"])
+                adjustment_quantity = float(adjustment_quantity)
+
+                if (
+                    current_quantity <= 0
+                    or adjustment_quantity <= 0
+                    or adjustment_quantity > current_quantity
+                ):
+                    raise ValueError("invalid adjustment quantity")
+
+                unit_price = float(batch["unit_price"] or 0)
+                adjustment_amount = adjustment_quantity * unit_price
+                description = (
+                    f"재고 폐기: {batch['ingredient_name']} / "
+                    f"수량 {adjustment_quantity:.2f}{batch['unit']} / "
+                    f"사유 {reason} / 배치 ID {stock_batch_id}"
+                )
+                if memo.strip():
+                    description = f"{description} / 메모: {memo.strip()}"
+
+                update_result = session.execute(
+                    update_query,
+                    {
+                        "stock_batch_id": stock_batch_id,
+                        "adjustment_quantity": adjustment_quantity,
+                    },
+                )
+                if update_result.rowcount != 1:
+                    raise ValueError("stock quantity changed")
+
+                session.execute(
+                    transaction_query,
+                    {
+                        "amount": adjustment_amount,
+                        "description": description,
+                    },
+                )
+                session.commit()
+            except Exception:
+                session.rollback()
+                raise
+
+        return True, adjustment_amount
+
+    except ValueError:
+        st.error(
+            "재고 수량이 변경되었거나 조정 가능한 수량을 초과했습니다. "
+            "페이지를 새로고침한 뒤 현재 재고를 다시 확인해 주세요."
+        )
+        return False, 0.0
+    except Exception:
+        st.error(
+            "재고 폐기 및 조정 처리 중 오류가 발생했습니다. "
+            "재고 수량과 지출 내역은 모두 저장되지 않았습니다."
+        )
+        return False, 0.0
+
+
 def update_stock_batch(stock_id, expiration_date, current_quantity):
     query = text("""
         UPDATE stock_batches
@@ -276,6 +384,9 @@ def delete_stock_batch(stock_id):
 
 if "purchase_registration_success" in st.session_state:
     st.success(st.session_state.pop("purchase_registration_success"))
+
+if "stock_adjustment_success" in st.session_state:
+    st.success(st.session_state.pop("stock_adjustment_success"))
 
 if "stock_add_success" in st.session_state:
     st.success(st.session_state["stock_add_success"])
@@ -547,6 +658,209 @@ else:
                     st.session_state["stock_delete_success"] = "재고 배치 정보가 삭제되었습니다."
                     st.rerun()  
 st.divider()
+
+section_title("재고 폐기 및 조정")
+st.warning(
+    "유통기한 경과, 손상, 오염 또는 재고 실사 차이로 폐기할 수량만 "
+    "직접 조정합니다. 이 작업은 세션 FEFO 차감과 별개입니다."
+)
+
+adjustable_stock_df = stock_raw_df[
+    pd.to_numeric(
+        stock_raw_df.get("current_quantity", pd.Series(dtype=float)),
+        errors="coerce",
+    ).fillna(0) > 0
+].copy()
+
+if adjustable_stock_df.empty:
+    st.info("현재 수량이 남아 있는 조정 가능한 재고 배치가 없습니다.")
+else:
+    adjustment_filter = st.selectbox(
+        "조정 대상 필터",
+        options=["전체", "유통기한 지남", "유통기한 임박", "정상"],
+        key="stock_adjustment_filter",
+    )
+
+    adjustment_status_map = {
+        "유통기한 지남": "유통기한 지남",
+        "임박": "유통기한 임박",
+        "정상": "정상",
+    }
+    adjustable_stock_df["adjustment_status"] = adjustable_stock_df[
+        "expiration_status"
+    ].map(adjustment_status_map).fillna("정상")
+
+    filtered_adjustable_stock_df = adjustable_stock_df.copy()
+    if adjustment_filter != "전체":
+        filtered_adjustable_stock_df = filtered_adjustable_stock_df[
+            filtered_adjustable_stock_df["adjustment_status"]
+            == adjustment_filter
+        ].copy()
+
+    if filtered_adjustable_stock_df.empty:
+        st.info("선택한 상태에 해당하는 조정 가능한 재고가 없습니다.")
+    else:
+        adjustment_table_df = filtered_adjustable_stock_df[
+            [
+                "id",
+                "ingredient_name",
+                "expiration_date",
+                "current_quantity",
+                "unit",
+                "unit_price",
+                "adjustment_status",
+            ]
+        ].copy()
+        adjustment_table_df["expiration_date"] = pd.to_datetime(
+            adjustment_table_df["expiration_date"],
+            errors="coerce",
+        ).dt.strftime("%Y-%m-%d")
+        adjustment_table_df = adjustment_table_df.rename(
+            columns={
+                "id": "재고 배치 ID",
+                "ingredient_name": "재료명",
+                "expiration_date": "유통기한",
+                "current_quantity": "현재 수량",
+                "unit": "단위",
+                "unit_price": "기준 단가",
+                "adjustment_status": "재고 상태",
+            }
+        )
+        st.dataframe(
+            adjustment_table_df,
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                "현재 수량": st.column_config.NumberColumn(format="%.2f"),
+                "기준 단가": st.column_config.NumberColumn(format="%.0f원"),
+            },
+        )
+
+        adjustment_batch_label_map = {
+            int(row["id"]): (
+                f"#{int(row['id'])} / {row['ingredient_name']} / "
+                f"유통기한 {row['expiration_date']} / "
+                f"현재 {float(row['current_quantity']):.2f}{row['unit']}"
+            )
+            for _, row in filtered_adjustable_stock_df.iterrows()
+        }
+        selected_adjustment_batch_id = st.selectbox(
+            "조정할 재고 배치 선택",
+            options=list(adjustment_batch_label_map.keys()),
+            format_func=lambda batch_id: adjustment_batch_label_map[batch_id],
+            key="stock_adjustment_batch",
+        )
+        selected_adjustment_batch = filtered_adjustable_stock_df[
+            filtered_adjustable_stock_df["id"]
+            == selected_adjustment_batch_id
+        ].iloc[0]
+
+        selected_current_quantity = float(
+            selected_adjustment_batch["current_quantity"]
+        )
+        selected_unit_price = (
+            0.0
+            if pd.isna(selected_adjustment_batch["unit_price"])
+            else float(selected_adjustment_batch["unit_price"])
+        )
+        selected_current_value = (
+            selected_current_quantity * selected_unit_price
+        )
+
+        detail_col1, detail_col2, detail_col3, detail_col4 = st.columns(4)
+        with detail_col1:
+            st.metric("선택 재료", selected_adjustment_batch["ingredient_name"])
+        with detail_col2:
+            st.metric(
+                "현재 수량",
+                f"{selected_current_quantity:,.2f}"
+                f"{selected_adjustment_batch['unit']}",
+            )
+        with detail_col3:
+            st.metric(
+                "유통기한",
+                str(selected_adjustment_batch["expiration_date"]),
+            )
+        with detail_col4:
+            st.metric("현재 예상 가치", f"{selected_current_value:,.0f}원")
+
+        adjustment_col1, adjustment_col2 = st.columns(2)
+        with adjustment_col1:
+            adjustment_quantity = st.number_input(
+                f"조정 수량 ({selected_adjustment_batch['unit']})",
+                min_value=0.0,
+                max_value=selected_current_quantity,
+                value=0.0,
+                step=1.0,
+                key="stock_adjustment_quantity",
+            )
+            adjustment_reason = st.selectbox(
+                "조정 사유",
+                options=[
+                    "유통기한 경과",
+                    "손상/오염",
+                    "실수로 소모",
+                    "재고 실사 조정",
+                    "기타",
+                ],
+                key="stock_adjustment_reason",
+            )
+
+        with adjustment_col2:
+            adjustment_memo = st.text_input(
+                "조정 메모 (선택)",
+                key="stock_adjustment_memo",
+            )
+            estimated_adjustment_value = (
+                float(adjustment_quantity) * selected_unit_price
+            )
+            st.metric(
+                "예상 폐기·조정 금액",
+                f"{estimated_adjustment_value:,.0f}원",
+            )
+
+        danger_notice(
+            "재고 수량 감소",
+            "확정하면 선택한 배치의 현재 수량이 감소하고 동일 금액이 "
+            "지출 거래로 기록됩니다. 자동으로 되돌릴 수 없습니다.",
+        )
+        confirm_stock_adjustment = st.checkbox(
+            "선택한 수량만큼 재고를 감소시키고 지출 내역을 기록하는 것에 동의합니다.",
+            key="confirm_stock_adjustment",
+        )
+        adjustment_is_valid = (
+            selected_current_quantity > 0
+            and float(adjustment_quantity) > 0
+            and float(adjustment_quantity) <= selected_current_quantity
+        )
+
+        if st.button(
+            "재고 폐기 및 조정 확정",
+            type="primary",
+            disabled=not (
+                confirm_stock_adjustment and adjustment_is_valid
+            ),
+            key="submit_stock_adjustment",
+        ):
+            if selected_current_quantity <= 0:
+                st.error("현재 수량이 0인 재고 배치는 조정할 수 없습니다.")
+            elif adjustment_quantity <= 0:
+                st.error("조정 수량은 0보다 커야 합니다.")
+            elif adjustment_quantity > selected_current_quantity:
+                st.error("조정 수량은 현재 재고 수량을 초과할 수 없습니다.")
+            else:
+                is_adjusted, recorded_amount = adjust_stock_batch(
+                    stock_batch_id=int(selected_adjustment_batch_id),
+                    adjustment_quantity=float(adjustment_quantity),
+                    reason=adjustment_reason,
+                    memo=adjustment_memo,
+                )
+                if is_adjusted:
+                    st.session_state["stock_adjustment_success"] = (
+                        "재고 수량이 조정되고 "
+                        f"{recorded_amount:,.0f}원이 지출 내역에 기록되었습니다."
+                    )
+                    st.rerun()
 
 section_title("재료 마스터 요약")
 
