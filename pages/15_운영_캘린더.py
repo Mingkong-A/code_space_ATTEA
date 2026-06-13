@@ -4,7 +4,7 @@ import pandas as pd
 import streamlit as st
 
 from db_utils import run_query
-from ui_style import apply_custom_style, page_header, render_grouped_sidebar_nav, render_top_nav, section_title
+from ui_style import apply_global_style, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
 
 
 st.set_page_config(
@@ -13,11 +13,11 @@ st.set_page_config(
     layout="wide",
 )
 
-apply_custom_style()
+apply_global_style()
 render_grouped_sidebar_nav(active_page="Operation Calendar")
 render_top_nav("Operation Calendar")
 
-page_header(
+render_page_header(
     "운영 캘린더 / 일정 보드",
     "세션 일정, 재고 유통기한과 거래 기록을 월별로 확인하고 가까운 운영 조치를 정리합니다.",
 )
@@ -369,7 +369,7 @@ expiring_stock_count = (
 )
 transaction_count = len(month_transactions_df)
 
-section_title(
+render_section_header(
     f"{selected_year}년 {selected_month}월 운영 요약"
 )
 metric_columns = st.columns(5)
@@ -399,7 +399,7 @@ if not transaction_date_column:
     )
 
 st.divider()
-section_title("캘린더 표시 필터")
+render_section_header("캘린더 표시 필터")
 filter_columns = st.columns(4)
 with filter_columns[0]:
     show_sessions = st.checkbox("세션만 보기", value=True)
@@ -442,7 +442,7 @@ if issues_only:
     ].copy()
 
 st.divider()
-section_title("날짜별 운영 일정")
+render_section_header("날짜별 운영 일정")
 
 if filtered_calendar_df.empty:
     st.info("선택한 월과 필터 조건에 해당하는 운영 일정이 없습니다.")
@@ -491,7 +491,7 @@ else:
     )
 
 st.divider()
-section_title("세션 일정")
+render_section_header("세션 일정")
 if month_sessions_df.empty:
     st.info("선택한 월에 등록된 세션이 없습니다.")
 else:
@@ -530,7 +530,7 @@ else:
     )
 
 st.divider()
-section_title("재고 유통기한 일정")
+render_section_header("재고 유통기한 일정")
 if month_expirations_df.empty:
     st.info("선택한 월에 유통기한이 도래하는 재고가 없습니다.")
 else:
@@ -565,7 +565,7 @@ else:
     )
 
 st.divider()
-section_title("앞으로 7일 운영 조치")
+render_section_header("앞으로 7일 운영 조치")
 
 upcoming_start = today
 upcoming_end = today + timedelta(days=8)
