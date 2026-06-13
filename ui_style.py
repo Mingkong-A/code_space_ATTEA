@@ -647,6 +647,7 @@ def render_top_nav(active_page):
             "세션 재고 충돌 분석",
             "/세션_재고_충돌_분석",
         ),
+        ("User Guide", "사용 가이드", "/사용_가이드"),
     ]
 
     nav_links = []
