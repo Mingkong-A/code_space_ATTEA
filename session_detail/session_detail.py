@@ -4,7 +4,11 @@ from google import genai
 from sqlalchemy import text
 
 from db_utils import get_connection, run_query
-from ui_style import danger_notice, page_header, section_title
+from ui_style import (
+    danger_notice,
+    render_render_page_header,
+    render_section_header,
+)
 
 
 STATUS_LABELS = {
@@ -950,7 +954,7 @@ def show_session_detail(session_id: int):
     session_df = load_session(session_id)
 
     if session_df.empty:
-        page_header("세션 상세 정보", "선택한 베이킹 세션 정보를 찾을 수 없습니다.")
+        render_page_header("세션 상세 정보", "선택한 베이킹 세션 정보를 찾을 수 없습니다.")
         st.error("선택한 베이킹 세션이 존재하지 않습니다.")
 
         if st.button("세션 목록으로 이동"):
@@ -960,7 +964,7 @@ def show_session_detail(session_id: int):
 
     baking_session = session_df.iloc[0]
 
-    page_header(
+    render_page_header(
         f"{baking_session['title']} 상세 정보",
         "세션 기본 정보, 참여 부원, 진행 레시피와 필요 재료를 관리합니다.",
     )
@@ -972,7 +976,7 @@ def show_session_detail(session_id: int):
     session_members_df = load_session_members(session_id)
     session_recipes_df = load_session_recipes(session_id)
 
-    section_title("세션 요약")
+    render_section_header("세션 요약")
     summary_col1, summary_col2, summary_col3, summary_col4 = st.columns(4)
 
     with summary_col1:
@@ -993,7 +997,7 @@ def show_session_detail(session_id: int):
 
     if baking_session["status"] != "completed":
         st.divider()
-        section_title("세션 완료 처리")
+        render_section_header("세션 완료 처리")
         danger_notice(
             "세션 완료 처리",
             "세션 상태만 완료로 변경합니다. 재고 차감과 거래 내역 생성은 수행되지 않습니다.",
@@ -1016,7 +1020,7 @@ def show_session_detail(session_id: int):
                 st.rerun()
 
     st.divider()
-    section_title("세션 기본 정보 수정")
+    render_section_header("세션 기본 정보 수정")
 
     with st.expander("세션 기본 정보 수정하기"):
         status_options = list(STATUS_LABELS.keys())
@@ -1072,7 +1076,7 @@ def show_session_detail(session_id: int):
                         st.rerun()
 
     st.divider()
-    section_title("참여 부원 관리")
+    render_section_header("참여 부원 관리")
 
     all_members_df = load_members()
     assigned_member_ids = set()
@@ -1181,7 +1185,7 @@ def show_session_detail(session_id: int):
                     st.rerun()
 
     st.divider()
-    section_title("세션 레시피 관리")
+    render_section_header("세션 레시피 관리")
 
     all_recipes_df = load_recipes()
     assigned_recipe_ids = set()
@@ -1294,7 +1298,7 @@ def show_session_detail(session_id: int):
 
 
     st.divider()
-    section_title("필요 재료 요약")
+    render_section_header("필요 재료 요약")
 
     required_ingredients_df = load_required_ingredients(session_id)
 
@@ -1369,7 +1373,7 @@ def show_session_detail(session_id: int):
             st.success("사용 가능 재고로 필요한 재료를 모두 충당할 수 있습니다.")
 
     st.divider()
-    section_title("장보기 리스트")
+    render_section_header("장보기 리스트")
 
     if session_recipes_df.empty:
         st.info("장보기 리스트를 생성하려면 먼저 세션 레시피를 등록해 주세요.")
@@ -1491,7 +1495,7 @@ def show_session_detail(session_id: int):
             )
 
     st.divider()
-    section_title("AI 세션 준비 요약")
+    render_section_header("AI 세션 준비 요약")
 
     ai_summary_key = f"ai_session_preparation_summary_{session_id}"
 
@@ -1536,7 +1540,7 @@ def show_session_detail(session_id: int):
             st.markdown(st.session_state[ai_summary_key])
 
     st.divider()
-    section_title("FEFO 재고 차감 미리보기")
+    render_section_header("FEFO 재고 차감 미리보기")
 
     fefo_preview_df = pd.DataFrame()
     fefo_shortages = []
@@ -1620,7 +1624,7 @@ def show_session_detail(session_id: int):
     )
 
     st.divider()
-    section_title("FEFO 재고 차감 실행")
+    render_section_header("FEFO 재고 차감 실행")
 
     deduction_log_status = session_has_deduction_logs(session_id)
     already_deducted = deduction_log_status is True
@@ -1681,7 +1685,7 @@ def show_session_detail(session_id: int):
 
 
     st.divider()
-    section_title("재고 차감 이력")
+    render_section_header("재고 차감 이력")
 
     deduction_history_df = load_session_deduction_history(session_id)
 
@@ -1719,7 +1723,7 @@ def show_session_detail(session_id: int):
         )
 
     st.divider()
-    section_title("세션 완료 리포트")
+    render_section_header("세션 완료 리포트")
 
     if deduction_history_df.empty:
         st.info(
