@@ -5,7 +5,7 @@ import streamlit as st
 from sqlalchemy import text
 
 from db_utils import get_connection, run_query
-from ui_style import apply_custom_style, page_header, render_grouped_sidebar_nav, render_top_nav, section_title
+from ui_style import apply_global_style, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
 
 
 st.set_page_config(
@@ -14,11 +14,11 @@ st.set_page_config(
     layout="wide",
 )
 
-apply_custom_style()
+apply_global_style()
 render_grouped_sidebar_nav(active_page="Budget")
 render_top_nav("Budget")
 
-page_header(
+render_page_header(
     "예산 및 지출 분석",
     "수입, 일반 지출과 재고 손실을 등록·분석하고 현재 동아리 예산 잔액을 확인합니다.",
 )
@@ -573,7 +573,7 @@ if "income_registration_success" in st.session_state:
 if "monthly_budget_success" in st.session_state:
     st.success(st.session_state.pop("monthly_budget_success"))
 
-section_title("수입 등록")
+render_section_header("수입 등록")
 st.info(
     "회비, 지원금, 행사 수익 등 실제로 확보된 수입만 등록합니다. "
     "등록된 수입은 현재 예산 잔액에 반영됩니다."
@@ -620,7 +620,7 @@ date_column = get_transaction_date_column()
 today = date.today()
 
 st.divider()
-section_title("월별 예산 목표 관리")
+render_section_header("월별 예산 목표 관리")
 st.info(
     "연도와 월별 예산 목표를 저장합니다. 같은 연도와 월을 다시 저장하면 "
     "기존 목표 금액과 메모가 갱신됩니다."
@@ -751,7 +751,7 @@ selected_budget_status = get_monthly_budget_status(
 )
 
 st.divider()
-section_title("월별 예산 사용 현황")
+render_section_header("월별 예산 사용 현황")
 st.caption(
     f"{int(selected_budget_year)}년 {int(selected_budget_month)}월 기준 · "
     f"해당 월 수입 {format_money(selected_monthly_income)} · "
@@ -805,7 +805,7 @@ selected_budget_chart_df = pd.DataFrame(
 ).set_index("구분")
 st.bar_chart(selected_budget_chart_df)
 
-section_title("월별 예산 비교")
+render_section_header("월별 예산 비교")
 if monthly_budget_comparison_df.empty:
     st.info("등록된 월별 예산 목표가 없습니다.")
 else:
@@ -900,7 +900,7 @@ else:
     )
 
 st.divider()
-section_title("예산 잔액 현황")
+render_section_header("예산 잔액 현황")
 
 metric_columns = st.columns(4)
 with metric_columns[0]:
@@ -939,7 +939,7 @@ if date_column is None:
     )
 
 st.divider()
-section_title("수입 내역")
+render_section_header("수입 내역")
 if income_history_df.empty:
     st.info("등록된 수입 내역이 없습니다.")
 else:
@@ -970,7 +970,7 @@ else:
     )
 
 st.divider()
-section_title("최근 거래 내역")
+render_section_header("최근 거래 내역")
 if recent_transactions_df.empty:
     st.info("등록된 거래 내역이 없습니다.")
 else:
@@ -1003,7 +1003,7 @@ else:
     )
 
 st.divider()
-section_title("월별 수입·지출·잔액 요약")
+render_section_header("월별 수입·지출·잔액 요약")
 if date_column is None:
     st.info("거래 날짜 컬럼이 없어 월별 예산 요약을 표시할 수 없습니다.")
 elif monthly_financial_df.empty:
@@ -1074,7 +1074,7 @@ else:
     )
 
 st.divider()
-section_title("거래 유형별 요약")
+render_section_header("거래 유형별 요약")
 if type_summary_df.empty:
     st.info("거래 유형별로 집계할 내역이 없습니다.")
 else:
@@ -1111,7 +1111,7 @@ else:
     )
 
 st.divider()
-section_title("주요 지출 항목")
+render_section_header("주요 지출 항목")
 if major_expenses_df.empty:
     st.info("표시할 주요 지출 항목이 없습니다.")
 else:
