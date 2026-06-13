@@ -4,7 +4,7 @@ from pathlib import Path
 import streamlit as st
 
 
-def apply_custom_style():
+def apply_global_style():
     st.markdown(
         """
         <style>
@@ -683,10 +683,147 @@ def apply_custom_style():
                 min-height: 108px;
             }
         }
+
+        /* Shared management-system polish */
+        main [data-testid="stMainBlockContainer"] {
+            animation: asbo-page-enter 0.22s ease-out;
+        }
+
+        @keyframes asbo-page-enter {
+            from {
+                opacity: 0;
+                transform: translateY(4px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .asbo-page-header {
+            isolation: isolate;
+        }
+
+        .asbo-page-header::after {
+            background: rgba(231, 170, 102, 0.08);
+            z-index: 0;
+        }
+
+        .asbo-section-header {
+            margin: 2.35rem 0 1rem;
+        }
+
+        .asbo-section-header .section-title {
+            margin: 0;
+        }
+
+        .asbo-section-description {
+            color: var(--asbo-muted);
+            font-size: 0.9rem;
+            line-height: 1.6;
+            margin: 0.42rem 0 0 1.08rem;
+            max-width: 820px;
+        }
+
+        .asbo-info-card {
+            background:
+                linear-gradient(145deg, #ffffff 0%, #fffaf4 100%);
+            border: 1px solid var(--asbo-border);
+            border-radius: 18px;
+            box-shadow: var(--asbo-shadow);
+            min-height: 118px;
+            padding: 1.15rem 1.25rem;
+            transition:
+                border-color 0.18s ease,
+                box-shadow 0.18s ease,
+                transform 0.18s ease;
+        }
+
+        .asbo-info-card:hover {
+            border-color: var(--asbo-border-strong);
+            box-shadow: var(--asbo-shadow-hover);
+            transform: translateY(-2px);
+        }
+
+        .asbo-info-card-title {
+            color: var(--asbo-muted);
+            font-size: 0.8rem;
+            font-weight: 760;
+            letter-spacing: 0.01em;
+        }
+
+        .asbo-info-card-value {
+            color: var(--asbo-coffee);
+            font-size: 1.7rem;
+            font-weight: 880;
+            letter-spacing: -0.04em;
+            margin-top: 0.35rem;
+        }
+
+        .asbo-info-card-caption {
+            color: var(--asbo-muted);
+            font-size: 0.76rem;
+            line-height: 1.45;
+            margin-top: 0.36rem;
+        }
+
+        [data-testid="stCaptionContainer"] {
+            color: var(--asbo-muted);
+            font-size: 0.82rem;
+            line-height: 1.55;
+        }
+
+        div[data-testid="stForm"] > div {
+            gap: 0.82rem;
+        }
+
+        div[data-testid="stDataFrame"] {
+            margin: 0.35rem 0 0.8rem;
+        }
+
+        div[data-testid="stDataFrame"] canvas {
+            font-family:
+                Pretendard,
+                "Noto Sans KR",
+                "Apple SD Gothic Neo",
+                sans-serif !important;
+        }
+
+        div[data-testid="stVerticalBlockBorderWrapper"] {
+            border-radius: 18px;
+        }
+
+        section[data-testid="stSidebar"] hr {
+            margin: 0.8rem 0;
+        }
+
+        section[data-testid="stSidebar"] [data-testid="stExpander"] summary {
+            font-size: 0.88rem;
+            letter-spacing: -0.01em;
+        }
+
+        section[data-testid="stSidebar"] [data-testid="stPageLink"] a {
+            min-height: 2.2rem;
+        }
+
+        @media (max-width: 700px) {
+            .asbo-section-description {
+                margin-left: 0;
+            }
+
+            .asbo-info-card {
+                min-height: 104px;
+            }
+        }
         </style>
         """,
         unsafe_allow_html=True,
     )
+
+
+def apply_custom_style():
+    """Backward-compatible alias used by existing pages."""
+    apply_global_style()
 
 
 def _grouped_navigation_items():
@@ -913,37 +1050,90 @@ def render_top_nav(active_page):
     )
 
 
-def hero_header(title, description, kicker="ATTEA Smart Baking Optimizer"):
-    st.markdown(
-        f"""
-        <div class="asbo-hero">
-            <div class="asbo-kicker">{escape(kicker)}</div>
-            <h1>{escape(title)}</h1>
-            <p>{escape(description)}</p>
-        </div>
-        """,
-        unsafe_allow_html=True,
+def render_page_header(title, subtitle=None):
+    subtitle_html = (
+        f"<p>{escape(str(subtitle))}</p>"
+        if subtitle
+        else ""
     )
-
-
-def page_header(title, description):
     st.markdown(
         f"""
         <div class="asbo-page-header">
             <div class="asbo-page-eyebrow">ASBO Management</div>
-            <h1>{escape(title)}</h1>
-            <p>{escape(description)}</p>
+            <h1>{escape(str(title))}</h1>
+            {subtitle_html}
         </div>
         """,
         unsafe_allow_html=True,
     )
 
 
-def section_title(title):
+def render_section_header(title, description=None):
+    description_html = (
+        f'<p class="asbo-section-description">'
+        f'{escape(str(description))}</p>'
+        if description
+        else ""
+    )
     st.markdown(
-        f'<div class="section-title">{escape(title)}</div>',
+        f"""
+        <div class="asbo-section-header">
+            <div class="section-title">{escape(str(title))}</div>
+            {description_html}
+        </div>
+        """,
         unsafe_allow_html=True,
     )
+
+
+def format_money(value):
+    try:
+        amount = float(value or 0)
+    except (TypeError, ValueError):
+        amount = 0.0
+    return f"{amount:,.0f}원"
+
+
+def render_info_card(title, value, caption=None):
+    caption_html = (
+        f'<div class="asbo-info-card-caption">'
+        f'{escape(str(caption))}</div>'
+        if caption
+        else ""
+    )
+    st.markdown(
+        f"""
+        <div class="asbo-info-card">
+            <div class="asbo-info-card-title">{escape(str(title))}</div>
+            <div class="asbo-info-card-value">{escape(str(value))}</div>
+            {caption_html}
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def hero_header(title, description, kicker="ATTEA Smart Baking Optimizer"):
+    st.markdown(
+        f"""
+        <div class="asbo-hero">
+            <div class="asbo-kicker">{escape(str(kicker))}</div>
+            <h1>{escape(str(title))}</h1>
+            <p>{escape(str(description))}</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
+def page_header(title, description=None):
+    """Backward-compatible page header alias."""
+    render_page_header(title, description)
+
+
+def section_title(title):
+    """Backward-compatible section header alias."""
+    render_section_header(title)
 
 
 def danger_notice(title, description):
