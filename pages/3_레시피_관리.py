@@ -5,7 +5,7 @@ from sqlalchemy import text
 
 from db_utils import get_connection, run_query
 from recipe_detail.recipe_detail import show_recipe_detail
-from ui_style import apply_custom_style, page_header, render_grouped_sidebar_nav, render_top_nav, section_title
+from ui_style import apply_global_style, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
 
 
 st.set_page_config(
@@ -14,7 +14,7 @@ st.set_page_config(
     layout="wide"
 )
 
-apply_custom_style()
+apply_global_style()
 render_grouped_sidebar_nav(active_page="Recipes")
 render_top_nav("Recipes")
 
@@ -359,12 +359,12 @@ if selected_recipe_id is not None:
     show_recipe_detail(int(selected_recipe_id))
 
 else:
-    page_header(
+    render_page_header(
         "레시피 마스터 관리",
         "ATTEA 베이킹 레시피와 기준 생산량, 필요 재료 정보를 관리합니다."
     )
 
-    section_title("신규 레시피 추가")
+    render_section_header("신규 레시피 추가")
 
     with st.expander("새 레시피 등록하기"):
         with st.form("add_recipe_form", clear_on_submit=True):
@@ -419,7 +419,7 @@ else:
         st.info("조회된 레시피 데이터가 없습니다.")
 
     else:
-        section_title("레시피 현황")
+        render_section_header("레시피 현황")
 
         total_recipes = len(recipes_df)
         category_count = recipes_df["category"].nunique()
@@ -438,7 +438,7 @@ else:
 
         st.divider()
 
-        section_title("레시피 필터")
+        render_section_header("레시피 필터")
 
         filter_col1, filter_col2 = st.columns(2)
 
@@ -482,7 +482,7 @@ else:
 
         st.divider()
 
-        section_title("레시피 목록")
+        render_section_header("레시피 목록")
 
         if filtered_df.empty:
             st.info("조회된 레시피 데이터가 없습니다.")
@@ -526,7 +526,7 @@ else:
                         st.rerun()
 
     st.divider()
-    section_title("현재 재고 기반 레시피 추천")
+    render_section_header("현재 재고 기반 레시피 추천")
 
     recommendation_data_df = load_recipe_recommendation_data()
     recommendation_summary_df, recommendation_detail_df = (
@@ -653,7 +653,7 @@ else:
                 },
             )
 
-            section_title("추천 레시피 재료 상세")
+            render_section_header("추천 레시피 재료 상세")
 
             for _, recipe in filtered_recommendation_df.iterrows():
                 recipe_details = recommendation_detail_df[
