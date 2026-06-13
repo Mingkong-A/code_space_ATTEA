@@ -29,6 +29,31 @@ page_header(
 )
 
 
+PREFILL_PURCHASE_KEYS = (
+    "prefill_purchase_ingredient_id",
+    "prefill_purchase_ingredient_name",
+    "prefill_purchase_quantity",
+    "prefill_purchase_estimated_cost",
+    "prefill_purchase_source_session_id",
+    "prefill_purchase_source_session_title",
+)
+
+
+def clear_purchase_prefill(clear_widget_state=False):
+    for key in PREFILL_PURCHASE_KEYS:
+        st.session_state.pop(key, None)
+    st.session_state.pop("_purchase_prefill_signature", None)
+
+    if clear_widget_state:
+        for key in (
+            "purchase_ingredient_selectbox",
+            "purchased_quantity",
+            "purchase_cost_input_type",
+            "total_purchase_cost",
+        ):
+            st.session_state.pop(key, None)
+
+
 def load_ingredient_master():
     query = """
         SELECT
@@ -408,6 +433,31 @@ st.info(
     "새로 구매한 재료를 재고에 추가하고 동일한 금액을 지출 거래로 기록합니다."
 )
 
+prefill_purchase_ingredient_id = st.session_state.get(
+    "prefill_purchase_ingredient_id"
+)
+prefill_is_available = prefill_purchase_ingredient_id is not None
+
+if prefill_is_available:
+    source_session_title = st.session_state.get(
+        "prefill_purchase_source_session_title"
+    )
+    source_message = (
+        f" 출처 세션: {source_session_title}"
+        if source_session_title
+        else ""
+    )
+    st.info(
+        "세션 장보기 리스트에서 전달된 구매 등록 정보입니다."
+        f"{source_message}"
+    )
+    if st.button(
+        "전달된 구매 정보 초기화",
+        key="clear_purchase_prefill",
+    ):
+        clear_purchase_prefill(clear_widget_state=True)
+        st.rerun()
+
 if ingredient_raw_df.empty:
     st.info("구매를 등록하려면 먼저 재료 마스터 데이터가 필요합니다.")
 else:
@@ -415,6 +465,71 @@ else:
         row["id"]: f"{row['name']} ({row['unit']})"
         for _, row in ingredient_raw_df.iterrows()
     }
+
+    valid_purchase_ingredient_ids = set(
+        purchase_ingredient_label_map.keys()
+    )
+    prefill_is_valid = (
+        prefill_is_available
+        and prefill_purchase_ingredient_id
+        in valid_purchase_ingredient_ids
+    )
+
+    if prefill_is_available and not prefill_is_valid:
+        st.warning(
+            "전달된 재료를 현재 재료 마스터에서 찾을 수 없습니다. "
+            "전달 정보를 초기화하거나 재료 데이터를 확인해 주세요."
+        )
+
+    if prefill_is_valid:
+        prefill_quantity = max(
+            float(
+                st.session_state.get(
+                    "prefill_purchase_quantity",
+                    1.0,
+                )
+                or 1.0
+            ),
+            0.01,
+        )
+        prefill_estimated_cost = max(
+            float(
+                st.session_state.get(
+                    "prefill_purchase_estimated_cost",
+                    0.0,
+                )
+                or 0.0
+            ),
+            0.0,
+        )
+        prefill_signature = (
+            int(prefill_purchase_ingredient_id),
+            prefill_quantity,
+            prefill_estimated_cost,
+            st.session_state.get(
+                "prefill_purchase_source_session_id"
+            ),
+        )
+
+        if (
+            st.session_state.get("_purchase_prefill_signature")
+            != prefill_signature
+        ):
+            st.session_state["purchase_ingredient_selectbox"] = (
+                prefill_purchase_ingredient_id
+            )
+            st.session_state["purchased_quantity"] = prefill_quantity
+            if prefill_estimated_cost > 0:
+                st.session_state["purchase_cost_input_type"] = (
+                    "총 구매 비용 입력"
+                )
+                st.session_state["total_purchase_cost"] = (
+                    prefill_estimated_cost
+                )
+            st.session_state["_purchase_prefill_signature"] = (
+                prefill_signature
+            )
+
     selected_purchase_ingredient_id = st.selectbox(
         "구매 재료 선택",
         options=list(purchase_ingredient_label_map.keys()),
@@ -510,6 +625,7 @@ else:
             )
 
             if is_success:
+                clear_purchase_prefill()
                 st.session_state["purchase_registration_success"] = (
                     "재고 배치와 구매 지출 내역이 함께 등록되었습니다."
                 )
