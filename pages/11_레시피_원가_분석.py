@@ -7,7 +7,7 @@ from session_detail.session_detail import (
     GEMINI_SUMMARY_MODEL,
     get_gemini_error_message,
 )
-from ui_style import apply_custom_style, page_header, render_grouped_sidebar_nav, render_top_nav, section_title
+from ui_style import apply_global_style, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
 
 
 st.set_page_config(
@@ -16,11 +16,11 @@ st.set_page_config(
     layout="wide",
 )
 
-apply_custom_style()
+apply_global_style()
 render_grouped_sidebar_nav(active_page="Recipe Cost Analysis")
 render_top_nav("Recipe Cost Analysis")
 
-page_header(
+render_page_header(
     "레시피 원가 분석",
     "레시피별 예상 재료비와 1개당 원가를 비교하고 주요 원가 구성 재료를 확인합니다.",
 )
@@ -286,7 +286,7 @@ else:
         )
 
     st.divider()
-    section_title("레시피 원가 요약")
+    render_section_header("레시피 원가 요약")
 
     filter_col1, filter_col2 = st.columns(2)
     category_options = sorted(
@@ -383,7 +383,7 @@ else:
         st.bar_chart(chart_df)
 
     st.divider()
-    section_title("선택 레시피 재료별 원가")
+    render_section_header("선택 레시피 재료별 원가")
 
     recipe_option_ids = filtered_summary_df["recipe_id"].tolist()
     if not recipe_option_ids:
@@ -488,7 +488,7 @@ else:
             st.bar_chart(ingredient_chart_df)
 
         st.divider()
-        section_title("Gemini 원가 절감 조언")
+        render_section_header("Gemini 원가 절감 조언")
         st.info(
             "버튼을 누를 때만 선택한 레시피의 원가 상세가 Gemini에 전달됩니다."
         )
