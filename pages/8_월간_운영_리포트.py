@@ -9,7 +9,7 @@ from session_detail.session_detail import (
     GEMINI_SUMMARY_MODEL,
     get_gemini_error_message,
 )
-from ui_style import apply_custom_style, page_header, render_grouped_sidebar_nav, render_top_nav, section_title
+from ui_style import apply_global_style, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
 
 
 st.set_page_config(
@@ -18,11 +18,11 @@ st.set_page_config(
     layout="wide",
 )
 
-apply_custom_style()
+apply_global_style()
 render_grouped_sidebar_nav(active_page="Monthly Report")
 render_top_nav("Monthly Report")
 
-page_header(
+render_page_header(
     "월간 운영 리포트",
     "세션, 참여 부원, 재료 사용, 지출과 현재 발주 항목을 월 단위로 모아 확인합니다.",
 )
@@ -481,7 +481,7 @@ metrics = {
     "expense_is_monthly": bool(transaction_date_column),
 }
 
-section_title(f"{report_label} 핵심 지표")
+render_section_header(f"{report_label} 핵심 지표")
 metric_columns = st.columns(5)
 with metric_columns[0]:
     st.metric("해당 월 세션 수", f"{session_count}건")
@@ -507,7 +507,7 @@ if not usage_has_created_at:
     )
 
 st.divider()
-section_title("해당 월 세션 목록")
+render_section_header("해당 월 세션 목록")
 if sessions_df.empty:
     st.info(f"{report_label}에 등록된 세션이 없습니다.")
 else:
@@ -533,7 +533,7 @@ else:
     )
 
 st.divider()
-section_title("해당 월 거래 내역")
+render_section_header("해당 월 거래 내역")
 if transactions_df.empty:
     st.info("표시할 거래 내역이 없습니다.")
 else:
@@ -560,7 +560,7 @@ else:
     )
 
 st.divider()
-section_title("해당 월 많이 사용한 재료 TOP 10")
+render_section_header("해당 월 많이 사용한 재료 TOP 10")
 if usage_df.empty:
     st.info("해당 월에 기록된 재료 사용 이력이 없습니다.")
 else:
@@ -595,7 +595,7 @@ else:
     )
 
 st.divider()
-section_title("해당 월 부원 참여 요약")
+render_section_header("해당 월 부원 참여 요약")
 if participation_df.empty:
     st.info("해당 월에 부원 참여 기록이 없습니다.")
 else:
@@ -627,7 +627,7 @@ else:
     )
 
 st.divider()
-section_title("현재 발주 필요 재료")
+render_section_header("현재 발주 필요 재료")
 if reorder_df.empty:
     st.success("현재 기준으로 발주 검토가 필요한 재료가 없습니다.")
 else:
@@ -667,7 +667,7 @@ else:
     )
 
 st.divider()
-section_title("Gemini 월간 운영 요약")
+render_section_header("Gemini 월간 운영 요약")
 st.info(
     "버튼을 누를 때만 현재 화면의 월간 집계 요약을 Gemini에 전달합니다."
 )
