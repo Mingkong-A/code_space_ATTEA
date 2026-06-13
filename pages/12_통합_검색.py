@@ -2,7 +2,7 @@ import pandas as pd
 import streamlit as st
 
 from db_utils import run_query
-from ui_style import apply_custom_style, page_header, render_top_nav, section_title
+from ui_style import apply_custom_style, page_header, render_grouped_sidebar_nav, render_top_nav, section_title
 
 
 st.set_page_config(
@@ -12,6 +12,7 @@ st.set_page_config(
 )
 
 apply_custom_style()
+render_grouped_sidebar_nav(active_page="Global Search")
 render_top_nav("Global Search")
 
 page_header(
