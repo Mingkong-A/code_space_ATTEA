@@ -6,12 +6,12 @@ from sqlalchemy import text
 
 from db_utils import get_connection, run_query
 from ui_style import (
-    apply_custom_style,
+    apply_global_style,
     danger_notice,
-    page_header,
+    render_page_header,
     render_grouped_sidebar_nav,
     render_top_nav,
-    section_title,
+    render_section_header,
 )
 
 
@@ -21,11 +21,11 @@ st.set_page_config(
     layout="wide"
 )
 
-apply_custom_style()
+apply_global_style()
 render_grouped_sidebar_nav(active_page="Ingredients")
 render_top_nav("Ingredients")
 
-page_header(
+render_page_header(
     "재료 및 재고 관리",
     "재료 마스터와 재고 배치, 유통기한과 현재 수량을 한곳에서 관리합니다."
 )
@@ -514,7 +514,7 @@ if "stock_delete_success" in st.session_state:
 ingredient_raw_df = load_ingredient_master()
 stock_raw_df = load_stock_batches()
 
-section_title("재료별 발주 기준 관리")
+render_section_header("재료별 발주 기준 관리")
 st.info(
     "재료별 최소 재고 기준과 구매 시 권장 발주 수량을 관리합니다. "
     "사용 가능 재고는 수량이 0보다 크고 유통기한이 지나지 않은 배치만 합산합니다."
@@ -633,7 +633,7 @@ else:
 
 st.divider()
 
-section_title("재료 구매 등록")
+render_section_header("재료 구매 등록")
 st.info(
     "새로 구매한 재료를 재고에 추가하고 동일한 금액을 지출 거래로 기록합니다."
 )
@@ -838,7 +838,7 @@ else:
 
 st.divider()
 
-section_title("재고 배치 등록 및 수정")
+render_section_header("재고 배치 등록 및 수정")
 
 if ingredient_raw_df.empty:
     st.info("재고를 등록하려면 먼저 재료 마스터 데이터가 필요합니다.")
@@ -980,7 +980,7 @@ else:
                     st.rerun()  
 st.divider()
 
-section_title("재고 폐기 및 조정")
+render_section_header("재고 폐기 및 조정")
 st.warning(
     "유통기한 경과, 손상, 오염 또는 재고 실사 차이로 폐기할 수량만 "
     "직접 조정합니다. 이 작업은 세션 FEFO 차감과 별개입니다."
@@ -1196,7 +1196,7 @@ else:
                     st.rerun()
 
 st.divider()
-section_title("재료 마스터 요약")
+render_section_header("재료 마스터 요약")
 
 if ingredient_raw_df.empty:
     st.info("조회된 재료 마스터 데이터가 없습니다.")
@@ -1221,7 +1221,7 @@ else:
         st.metric("평균 기준 단가", f"{avg_unit_price:,.0f}원")
 
 
-section_title("재료 마스터 조회 조건")
+render_section_header("재료 마스터 조회 조건")
 
 if ingredient_raw_df.empty:
     st.info("조회된 데이터가 없습니다.")
@@ -1299,7 +1299,7 @@ else:
 
     st.divider()
 
-    section_title("재료 마스터 목록")
+    render_section_header("재료 마스터 목록")
 
     if filtered_ingredient_df.empty:
         st.info("조회된 데이터가 없습니다.")
@@ -1314,7 +1314,7 @@ else:
 st.divider()
 
 
-section_title("재고 배치 요약")
+render_section_header("재고 배치 요약")
 
 if stock_raw_df.empty:
     st.info("조회된 재고 배치 데이터가 없습니다.")
@@ -1357,7 +1357,7 @@ else:
         st.error(f"유통기한이 지난 재고 배치가 {expired_count}건 있습니다. 확인해 주세요.")
 
 
-section_title("재고 배치 조회 조건")
+render_section_header("재고 배치 조회 조건")
 
 if stock_raw_df.empty:
     st.info("조회된 데이터가 없습니다.")
@@ -1436,7 +1436,7 @@ else:
 
     st.divider()
 
-    section_title("재고 배치 목록")
+    render_section_header("재고 배치 목록")
 
     if filtered_stock_df.empty:
         st.info("조회된 데이터가 없습니다.")
@@ -1448,7 +1448,7 @@ else:
         )
 
 st.divider()
-section_title("전체 재고 차감 이력")
+render_section_header("전체 재고 차감 이력")
 
 deduction_history_df = load_stock_deduction_history()
 
