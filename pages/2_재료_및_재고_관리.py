@@ -9,6 +9,7 @@ from ui_style import (
     apply_custom_style,
     danger_notice,
     page_header,
+    render_grouped_sidebar_nav,
     render_top_nav,
     section_title,
 )
@@ -21,6 +22,7 @@ st.set_page_config(
 )
 
 apply_custom_style()
+render_grouped_sidebar_nav(active_page="Ingredients")
 render_top_nav("Ingredients")
 
 page_header(
