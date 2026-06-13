@@ -1,4 +1,6 @@
+import pandas as pd
 import streamlit as st
+from google import genai
 from sqlalchemy import text
 
 from db_utils import get_connection, run_query
@@ -40,6 +42,270 @@ def load_recipes():
         query,
         "레시피 데이터를 불러오는 중 오류가 발생했습니다.",
     )
+
+
+GEMINI_RECOMMENDATION_MODEL = "gemini-3.5-flash"
+RECOMMENDATION_STATUS_ORDER = {
+    "바로 가능": 0,
+    "거의 가능": 1,
+    "구매 필요": 2,
+}
+
+
+def load_recipe_recommendation_data():
+    query = """
+        WITH usable_stock AS (
+            SELECT
+                ingredient_id,
+                SUM(current_quantity) AS usable_stock_quantity
+            FROM stock_batches
+            WHERE current_quantity > 0
+              AND expiration_date >= CURRENT_DATE
+            GROUP BY ingredient_id
+        )
+        SELECT
+            r.id AS recipe_id,
+            r.name AS recipe_name,
+            r.category,
+            r.base_unit_count,
+            r.unit_type,
+            ri.ingredient_id,
+            im.name AS ingredient_name,
+            im.unit,
+            COALESCE(im.unit_price, 0) AS unit_price,
+            ri.required_quantity,
+            COALESCE(stock.usable_stock_quantity, 0)
+                AS usable_stock_quantity
+        FROM recipes r
+        LEFT JOIN recipe_ingredients ri
+            ON r.id = ri.recipe_id
+        LEFT JOIN ingredient_master im
+            ON ri.ingredient_id = im.id
+        LEFT JOIN usable_stock stock
+            ON ri.ingredient_id = stock.ingredient_id
+        ORDER BY r.name, im.name;
+    """
+
+    return run_query(
+        query,
+        "현재 재고 기반 레시피 추천 정보를 불러오는 중 오류가 발생했습니다.",
+    )
+
+
+def calculate_recipe_recommendations(recommendation_data_df):
+    summary_columns = [
+        "recipe_id",
+        "recipe_name",
+        "category",
+        "base_unit_count",
+        "unit_type",
+        "total_ingredient_count",
+        "covered_ingredient_count",
+        "shortage_ingredient_count",
+        "estimated_shortage_cost",
+        "coverage_rate",
+        "recommendation_status",
+        "status_order",
+    ]
+    detail_columns = [
+        "recipe_id",
+        "ingredient_name",
+        "required_quantity",
+        "usable_stock_quantity",
+        "shortage_quantity",
+        "unit",
+        "estimated_shortage_cost",
+    ]
+
+    ingredient_rows = recommendation_data_df[
+        recommendation_data_df["ingredient_id"].notna()
+    ].copy()
+
+    if ingredient_rows.empty:
+        return (
+            pd.DataFrame(columns=summary_columns),
+            pd.DataFrame(columns=detail_columns),
+        )
+
+    numeric_columns = [
+        "required_quantity",
+        "usable_stock_quantity",
+        "unit_price",
+    ]
+    for column in numeric_columns:
+        ingredient_rows[column] = pd.to_numeric(
+            ingredient_rows[column],
+            errors="coerce",
+        ).fillna(0.0)
+
+    ingredient_rows["shortage_quantity"] = (
+        ingredient_rows["required_quantity"]
+        - ingredient_rows["usable_stock_quantity"]
+    ).clip(lower=0.0)
+    ingredient_rows["is_covered"] = (
+        ingredient_rows["shortage_quantity"] <= 1e-9
+    )
+    ingredient_rows["estimated_shortage_cost"] = (
+        ingredient_rows["shortage_quantity"]
+        * ingredient_rows["unit_price"]
+    )
+
+    summary_rows = []
+    for recipe_id, recipe_rows in ingredient_rows.groupby(
+        "recipe_id",
+        sort=False,
+    ):
+        recipe = recipe_rows.iloc[0]
+        total_count = len(recipe_rows)
+        covered_count = int(recipe_rows["is_covered"].sum())
+        shortage_count = total_count - covered_count
+        coverage_rate = (
+            covered_count / total_count * 100
+            if total_count
+            else 0.0
+        )
+
+        if shortage_count == 0:
+            status = "바로 가능"
+        elif coverage_rate >= 70:
+            status = "거의 가능"
+        else:
+            status = "구매 필요"
+
+        summary_rows.append(
+            {
+                "recipe_id": int(recipe_id),
+                "recipe_name": recipe["recipe_name"],
+                "category": recipe["category"],
+                "base_unit_count": recipe["base_unit_count"],
+                "unit_type": recipe["unit_type"],
+                "total_ingredient_count": total_count,
+                "covered_ingredient_count": covered_count,
+                "shortage_ingredient_count": shortage_count,
+                "estimated_shortage_cost": recipe_rows[
+                    "estimated_shortage_cost"
+                ].sum(),
+                "coverage_rate": coverage_rate,
+                "recommendation_status": status,
+                "status_order": RECOMMENDATION_STATUS_ORDER[status],
+            }
+        )
+
+    summary_df = pd.DataFrame(summary_rows, columns=summary_columns)
+    summary_df = summary_df.sort_values(
+        by=[
+            "status_order",
+            "coverage_rate",
+            "estimated_shortage_cost",
+            "recipe_name",
+        ],
+        ascending=[True, False, True, True],
+    ).reset_index(drop=True)
+
+    detail_df = ingredient_rows.rename(
+        columns={"recipe_name": "recipe_name"}
+    )[detail_columns].copy()
+
+    return summary_df, detail_df
+
+
+def build_recipe_recommendation_prompt(summary_df, detail_df):
+    recommendation_lines = []
+
+    for _, recipe in summary_df.head(5).iterrows():
+        recipe_details = detail_df[
+            detail_df["recipe_id"] == recipe["recipe_id"]
+        ]
+        shortages = recipe_details[
+            recipe_details["shortage_quantity"] > 1e-9
+        ]
+
+        if shortages.empty:
+            shortage_text = "부족 재료 없음"
+        else:
+            shortage_text = ", ".join(
+                (
+                    f"{row['ingredient_name']} "
+                    f"{row['shortage_quantity']:.2f}{row['unit']}"
+                )
+                for _, row in shortages.iterrows()
+            )
+
+        recommendation_lines.append(
+            (
+                f"- {recipe['recipe_name']} / "
+                f"상태: {recipe['recommendation_status']} / "
+                f"재고 충족률: {recipe['coverage_rate']:.1f}% / "
+                f"예상 추가 구매 비용: "
+                f"{recipe['estimated_shortage_cost']:,.0f}원 / "
+                f"{shortage_text}"
+            )
+        )
+
+    return f"""
+당신은 대학 베이킹 동아리의 재고 기반 레시피 추천 도우미입니다.
+아래 계산 결과만 사용하여 간결하고 실용적인 한국어 추천을 작성하세요.
+
+상위 추천 결과:
+{chr(10).join(recommendation_lines)}
+
+다음 내용을 포함하세요:
+1. 현재 재고로 바로 만들 수 있는 레시피
+2. 부족 재료가 적어 거의 만들 수 있는 레시피
+3. 우선 구매할 재료
+4. 동아리 운영을 위한 실용적인 추천
+
+재고가 실제로 차감되거나 구매가 완료되었다고 가정하지 마세요.
+각 항목은 짧은 불릿으로 작성하세요.
+""".strip()
+
+
+def generate_recipe_recommendation_reason(
+    api_key,
+    summary_df,
+    detail_df,
+):
+    client = genai.Client(api_key=api_key)
+    response = client.models.generate_content(
+        model=GEMINI_RECOMMENDATION_MODEL,
+        contents=build_recipe_recommendation_prompt(
+            summary_df,
+            detail_df,
+        ),
+    )
+    result = (response.text or "").strip()
+
+    if not result:
+        raise RuntimeError("Gemini returned an empty response.")
+
+    return result
+
+
+def get_safe_gemini_error_message(error, api_key=None):
+    error_message = str(error).strip()
+    if api_key:
+        error_message = error_message.replace(str(api_key), "[REDACTED]")
+
+    status_code = getattr(error, "status_code", None)
+    error_code = getattr(error, "code", None)
+    error_text = error_message.lower()
+
+    if status_code in (401, 403) or error_code in (401, 403):
+        return "Gemini API 인증 또는 사용 권한을 확인해 주세요."
+    if status_code == 429 or error_code == 429:
+        return "Gemini API 사용 한도에 도달했습니다. 잠시 후 다시 시도해 주세요."
+    if status_code == 404 or error_code == 404:
+        return "현재 프로젝트에서 요청한 Gemini 모델을 사용할 수 없습니다."
+    if status_code == 400 or error_code == 400:
+        return "Gemini API 요청이 올바르지 않습니다. 키와 프로젝트 설정을 확인해 주세요."
+
+    safe_message = error_message.replace("\n", " ")[:500]
+    if "resource_exhausted" in error_text:
+        return "Gemini API 사용 한도에 도달했습니다. 잠시 후 다시 시도해 주세요."
+    if safe_message:
+        return f"Gemini 추천 이유 생성에 실패했습니다: {safe_message}"
+
+    return "Gemini 추천 이유를 생성하는 중 오류가 발생했습니다."
 
 
 def add_recipe(name, category, base_unit_count, unit_type):
@@ -257,3 +523,225 @@ else:
                     if st.button("상세 보기", key=f"recipe_detail_{row['id']}"):
                         st.session_state["selected_recipe_id"] = int(row["id"])
                         st.rerun()
+
+    st.divider()
+    section_title("현재 재고 기반 레시피 추천")
+
+    recommendation_data_df = load_recipe_recommendation_data()
+    recommendation_summary_df, recommendation_detail_df = (
+        calculate_recipe_recommendations(recommendation_data_df)
+    )
+
+    if recommendation_data_df.empty:
+        st.info("추천을 계산할 레시피 데이터가 없습니다.")
+    elif recommendation_summary_df.empty:
+        st.info(
+            "레시피별 필요 재료가 등록되지 않아 현재 재고 기반 추천을 계산할 수 없습니다."
+        )
+    else:
+        if (
+            recommendation_detail_df["usable_stock_quantity"].sum()
+            <= 1e-9
+        ):
+            st.warning(
+                "현재 사용 가능한 재고가 없습니다. 모든 레시피를 부족 재료 기준으로 표시합니다."
+            )
+
+        recommendation_filter_col1, recommendation_filter_col2 = (
+            st.columns(2)
+        )
+
+        with recommendation_filter_col1:
+            recommendation_categories = sorted(
+                recommendation_summary_df["category"]
+                .dropna()
+                .unique()
+                .tolist()
+            )
+            selected_recommendation_categories = st.multiselect(
+                "추천 레시피 분류",
+                options=recommendation_categories,
+                default=recommendation_categories,
+                format_func=lambda category: RECIPE_CATEGORY_LABELS.get(
+                    category,
+                    category,
+                ),
+                key="recipe_recommendation_categories",
+            )
+
+        with recommendation_filter_col2:
+            show_immediately_possible_only = st.checkbox(
+                "바로 가능한 레시피만 보기",
+                key="show_immediately_possible_recipes_only",
+            )
+
+        filtered_recommendation_df = recommendation_summary_df.copy()
+
+        if selected_recommendation_categories:
+            filtered_recommendation_df = filtered_recommendation_df[
+                filtered_recommendation_df["category"].isin(
+                    selected_recommendation_categories
+                )
+            ].copy()
+        else:
+            filtered_recommendation_df = (
+                filtered_recommendation_df.iloc[0:0].copy()
+            )
+
+        if show_immediately_possible_only:
+            filtered_recommendation_df = filtered_recommendation_df[
+                filtered_recommendation_df[
+                    "recommendation_status"
+                ] == "바로 가능"
+            ].copy()
+
+        if filtered_recommendation_df.empty:
+            st.info("선택한 조건에 맞는 추천 레시피가 없습니다.")
+        else:
+            recommendation_display_df = filtered_recommendation_df.copy()
+            recommendation_display_df["base_quantity"] = (
+                recommendation_display_df["base_unit_count"].astype(str)
+                + recommendation_display_df["unit_type"].fillna("")
+            )
+            recommendation_display_df = recommendation_display_df.rename(
+                columns={
+                    "recipe_name": "레시피명",
+                    "category": "카테고리",
+                    "base_quantity": "기준 생산량",
+                    "coverage_rate": "재고 충족률",
+                    "shortage_ingredient_count": "부족 재료 수",
+                    "estimated_shortage_cost": "예상 추가 구매 비용",
+                    "recommendation_status": "추천 상태",
+                }
+            )
+            recommendation_display_df["카테고리"] = (
+                recommendation_display_df["카테고리"].map(
+                    lambda category: RECIPE_CATEGORY_LABELS.get(
+                        category,
+                        category,
+                    )
+                )
+            )
+
+            st.dataframe(
+                recommendation_display_df[
+                    [
+                        "레시피명",
+                        "카테고리",
+                        "기준 생산량",
+                        "재고 충족률",
+                        "부족 재료 수",
+                        "예상 추가 구매 비용",
+                        "추천 상태",
+                    ]
+                ],
+                use_container_width=True,
+                hide_index=True,
+                column_config={
+                    "재고 충족률": st.column_config.ProgressColumn(
+                        format="%.1f%%",
+                        min_value=0,
+                        max_value=100,
+                    ),
+                    "부족 재료 수": st.column_config.NumberColumn(
+                        format="%d개",
+                    ),
+                    "예상 추가 구매 비용": st.column_config.NumberColumn(
+                        format="₩ %.0f",
+                    ),
+                },
+            )
+
+            section_title("추천 레시피 재료 상세")
+
+            for _, recipe in filtered_recommendation_df.iterrows():
+                recipe_details = recommendation_detail_df[
+                    recommendation_detail_df["recipe_id"]
+                    == recipe["recipe_id"]
+                ].copy()
+                recipe_details = recipe_details.rename(
+                    columns={
+                        "ingredient_name": "재료명",
+                        "required_quantity": "필요 수량",
+                        "usable_stock_quantity": "사용 가능 재고 수량",
+                        "shortage_quantity": "부족 수량",
+                        "unit": "단위",
+                        "estimated_shortage_cost": "예상 부족 비용",
+                    }
+                )
+
+                with st.expander(
+                    (
+                        f"{recipe['recipe_name']} · "
+                        f"{recipe['recommendation_status']} · "
+                        f"충족률 {recipe['coverage_rate']:.1f}%"
+                    )
+                ):
+                    st.dataframe(
+                        recipe_details[
+                            [
+                                "재료명",
+                                "필요 수량",
+                                "사용 가능 재고 수량",
+                                "부족 수량",
+                                "단위",
+                                "예상 부족 비용",
+                            ]
+                        ],
+                        use_container_width=True,
+                        hide_index=True,
+                        column_config={
+                            "필요 수량": st.column_config.NumberColumn(
+                                format="%.2f",
+                            ),
+                            "사용 가능 재고 수량": (
+                                st.column_config.NumberColumn(format="%.2f")
+                            ),
+                            "부족 수량": st.column_config.NumberColumn(
+                                format="%.2f",
+                            ),
+                            "예상 부족 비용": (
+                                st.column_config.NumberColumn(format="₩ %.0f")
+                            ),
+                        },
+                    )
+
+        ai_recommendation_key = "recipe_inventory_ai_recommendation"
+
+        try:
+            gemini_api_key = st.secrets.get("GEMINI_API_KEY")
+        except Exception:
+            gemini_api_key = None
+
+        gemini_key_available = bool(gemini_api_key)
+
+        if not gemini_key_available:
+            st.warning(
+                "GEMINI_API_KEY가 설정되지 않아 추천 이유를 생성할 수 없습니다."
+            )
+
+        if st.button(
+            "Gemini로 추천 이유 생성",
+            disabled=not gemini_key_available,
+            key="generate_recipe_inventory_recommendation",
+        ):
+            with st.spinner("Gemini가 현재 재고 기반 추천 이유를 작성하고 있습니다."):
+                try:
+                    st.session_state[ai_recommendation_key] = (
+                        generate_recipe_recommendation_reason(
+                            gemini_api_key,
+                            recommendation_summary_df,
+                            recommendation_detail_df,
+                        )
+                    )
+                except Exception as error:
+                    st.error(
+                        get_safe_gemini_error_message(
+                            error,
+                            gemini_api_key,
+                        )
+                    )
+
+        if ai_recommendation_key in st.session_state:
+            st.markdown(st.session_state[ai_recommendation_key])
+
