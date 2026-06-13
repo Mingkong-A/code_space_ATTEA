@@ -11,7 +11,7 @@ from session_detail.session_detail import (
     get_gemini_error_message,
     show_session_detail,
 )
-from ui_style import apply_custom_style, page_header, render_grouped_sidebar_nav, render_top_nav, section_title
+from ui_style import apply_global_style, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
 
 
 st.set_page_config(
@@ -20,7 +20,7 @@ st.set_page_config(
     layout="wide",
 )
 
-apply_custom_style()
+apply_global_style()
 render_grouped_sidebar_nav(active_page="Sessions")
 render_top_nav("Sessions")
 
@@ -588,12 +588,12 @@ if selected_session_id is not None:
     show_session_detail(int(selected_session_id))
 
 else:
-    page_header(
+    render_page_header(
         "베이킹 세션 관리",
         "ATTEA 베이킹 일정을 등록하고 참여 부원, 레시피와 필요 재료를 관리합니다.",
     )
 
-    section_title("신규 세션 등록")
+    render_section_header("신규 세션 등록")
 
     prefill_recipe_id = st.session_state.get(
         "prefill_session_recipe_id"
@@ -746,7 +746,7 @@ else:
     st.divider()
     sessions_df = load_sessions()
 
-    section_title("세션 준비 상태 보드")
+    render_section_header("세션 준비 상태 보드")
     st.info(
         "예정 상태인 세션의 레시피, 참여 부원과 사용 가능한 재고를 "
         "읽기 전용으로 비교합니다."
@@ -1031,7 +1031,7 @@ else:
                         st.rerun()
 
         st.divider()
-        section_title("Gemini 준비 우선순위 조언")
+        render_section_header("Gemini 준비 우선순위 조언")
         action_sessions_df = preparation_df[
             preparation_df["preparation_status"] != "준비 완료"
         ].copy()
@@ -1081,7 +1081,7 @@ else:
                 st.markdown(st.session_state[priority_key])
 
     st.divider()
-    section_title("기존 세션 복사")
+    render_section_header("기존 세션 복사")
     st.info(
         "선택한 세션의 레시피와 참여 부원만 새 세션에 복사합니다. "
         "새 세션은 항상 예정 상태로 생성되며 재고 차감 이력과 완료 정보는 복사하지 않습니다."
@@ -1251,7 +1251,7 @@ else:
             sessions_df["session_date"]
         )
 
-        section_title("세션 현황")
+        render_section_header("세션 현황")
 
         today = pd.Timestamp(date.today())
         planned_count = len(
@@ -1279,7 +1279,7 @@ else:
             st.metric("다가오는 세션", f"{upcoming_count}건")
 
         st.divider()
-        section_title("세션 필터")
+        render_section_header("세션 필터")
 
         filter_col1, filter_col2, filter_col3 = st.columns(3)
         status_options = sorted(
@@ -1329,7 +1329,7 @@ else:
         )
 
         st.divider()
-        section_title("세션 목록")
+        render_section_header("세션 목록")
 
         if start_date > end_date:
             st.warning("시작 날짜는 종료 날짜보다 늦을 수 없습니다.")
