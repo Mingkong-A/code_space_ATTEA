@@ -7,7 +7,7 @@ from session_detail.session_detail import (
     GEMINI_SUMMARY_MODEL,
     get_gemini_error_message,
 )
-from ui_style import apply_custom_style, page_header, render_grouped_sidebar_nav, render_top_nav, section_title
+from ui_style import apply_global_style, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
 
 
 st.set_page_config(
@@ -16,11 +16,11 @@ st.set_page_config(
     layout="wide",
 )
 
-apply_custom_style()
+apply_global_style()
 render_grouped_sidebar_nav(active_page="Purchase Plan")
 render_top_nav("Purchase Plan")
 
-page_header(
+render_page_header(
     "구매 계획 / 발주 계획",
     "재료별 최소 재고 기준과 현재 사용 가능한 재고를 비교해 구매 우선순위와 예상 비용을 확인합니다.",
 )
@@ -213,7 +213,7 @@ else:
         )
 
     st.divider()
-    section_title("구매 계획 필터")
+    render_section_header("구매 계획 필터")
     filter_col1, filter_col2 = st.columns(2)
     with filter_col1:
         selected_status = st.selectbox(
@@ -237,7 +237,7 @@ else:
         ].copy()
 
     st.divider()
-    section_title("재료 구매 계획")
+    render_section_header("재료 구매 계획")
 
     if filtered_plan_df.empty:
         st.success("선택한 조건에 해당하는 구매 계획이 없습니다.")
@@ -307,7 +307,7 @@ else:
         )
 
         st.divider()
-        section_title("구매 등록으로 전달")
+        render_section_header("구매 등록으로 전달")
         st.info(
             "선택한 재료의 제안 구매 수량과 예상 비용만 구매 등록 폼에 전달합니다. "
             "재고와 거래는 재료·재고 관리 페이지에서 직접 제출하기 전까지 생성되지 않습니다."
@@ -364,7 +364,7 @@ else:
         )
 
     st.divider()
-    section_title("Gemini 구매 우선순위")
+    render_section_header("Gemini 구매 우선순위")
     st.info(
         "버튼을 누를 때만 발주 필요·검토 재료의 요약 정보가 Gemini에 전달됩니다."
     )
