@@ -7,7 +7,7 @@ from session_detail.session_detail import (
     GEMINI_SUMMARY_MODEL,
     get_gemini_error_message,
 )
-from ui_style import apply_custom_style, page_header, render_grouped_sidebar_nav, render_top_nav, section_title
+from ui_style import apply_global_style, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
 
 
 st.set_page_config(
@@ -16,11 +16,11 @@ st.set_page_config(
     layout="wide",
 )
 
-apply_custom_style()
+apply_global_style()
 render_grouped_sidebar_nav(active_page="Action Center")
 render_top_nav("Action Center")
 
-page_header(
+render_page_header(
     "운영 알림 센터",
     "재고, 발주, 세션 준비와 최근 중요 거래를 한곳에서 확인하고 오늘의 운영 우선순위를 정리합니다.",
 )
@@ -446,7 +446,7 @@ metrics = {
     "session_action_count": session_action_count,
 }
 
-section_title("오늘의 관리 요약")
+render_section_header("오늘의 관리 요약")
 metric_columns = st.columns(4)
 with metric_columns[0]:
     st.metric("유통기한 지난 재고 수", f"{expired_stock_count}건")
@@ -472,7 +472,7 @@ if not has_immediate_issue:
     st.success("현재 즉시 처리해야 할 주요 운영 이슈가 없습니다.")
 
 st.divider()
-section_title("재고 알림")
+render_section_header("재고 알림")
 if stock_alert_df.empty:
     st.info("현재 수량이 남아 있는 재고 배치가 없습니다.")
 else:
@@ -507,7 +507,7 @@ else:
     )
 
 st.divider()
-section_title("발주 필요 재료")
+render_section_header("발주 필요 재료")
 if reorder_df.empty:
     st.success("현재 기준으로 발주가 필요하거나 검토가 필요한 재료가 없습니다.")
 else:
@@ -561,7 +561,7 @@ else:
     )
 
 st.divider()
-section_title("준비 확인 필요 세션")
+render_section_header("준비 확인 필요 세션")
 if session_action_df.empty:
     st.success("현재 준비 확인이 필요한 예정 세션이 없습니다.")
 else:
@@ -608,7 +608,7 @@ else:
     )
 
 st.divider()
-section_title("최근 중요 거래")
+render_section_header("최근 중요 거래")
 if transaction_df.empty:
     st.info("표시할 최근 지출 또는 손실 거래가 없습니다.")
 else:
@@ -640,7 +640,7 @@ else:
         )
 
 st.divider()
-section_title("Gemini 오늘의 운영 우선순위")
+render_section_header("Gemini 오늘의 운영 우선순위")
 st.info(
     "버튼을 누를 때만 운영 알림 센터의 요약 정보가 Gemini에 전달됩니다."
 )
