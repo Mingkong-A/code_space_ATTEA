@@ -11,7 +11,7 @@ from session_detail.session_detail import (
     get_gemini_error_message,
     show_session_detail,
 )
-from ui_style import apply_custom_style, page_header, render_top_nav, section_title
+from ui_style import apply_custom_style, page_header, render_grouped_sidebar_nav, render_top_nav, section_title
 
 
 st.set_page_config(
@@ -21,6 +21,7 @@ st.set_page_config(
 )
 
 apply_custom_style()
+render_grouped_sidebar_nav(active_page="Sessions")
 render_top_nav("Sessions")
 
 STATUS_LABELS = {
