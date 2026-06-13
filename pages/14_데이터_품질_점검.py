@@ -2,7 +2,7 @@ import pandas as pd
 import streamlit as st
 
 from db_utils import run_query
-from ui_style import apply_custom_style, page_header, render_grouped_sidebar_nav, render_top_nav, section_title
+from ui_style import apply_global_style, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
 
 
 st.set_page_config(
@@ -11,11 +11,11 @@ st.set_page_config(
     layout="wide",
 )
 
-apply_custom_style()
+apply_global_style()
 render_grouped_sidebar_nav(active_page="Data Quality")
 render_top_nav("Data Quality")
 
-page_header(
+render_page_header(
     "데이터 품질 점검 센터",
     "누락되거나 일관성이 낮은 데이터를 읽기 전용으로 점검해 운영·원가·재고 분석의 신뢰도를 확인합니다.",
 )
@@ -420,7 +420,7 @@ def dataframe_to_csv(dataframe):
 
 
 def render_recommendation_summary(issue_df):
-    section_title("권장 조치 요약")
+    render_section_header("권장 조치 요약")
 
     if issue_df.empty:
         st.success("현재 주요 데이터 품질 문제가 발견되지 않았습니다.")
@@ -494,7 +494,7 @@ problem_count = len(issue_df)
 urgent_count = int((issue_df["severity"] == "긴급").sum())
 warning_count = int((issue_df["severity"] == "경고").sum())
 
-section_title("점검 요약")
+render_section_header("점검 요약")
 metric_columns = st.columns(4)
 with metric_columns[0]:
     st.metric("점검 항목 수", f"{CHECK_RULE_COUNT}개")
@@ -509,7 +509,7 @@ if problem_count == 0:
     st.success("현재 주요 데이터 품질 문제가 발견되지 않았습니다.")
 
 st.divider()
-section_title("데이터 품질 문제 목록")
+render_section_header("데이터 품질 문제 목록")
 
 severity_filter_col, category_filter_col = st.columns(2)
 with severity_filter_col:
