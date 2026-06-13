@@ -791,8 +791,11 @@ else:
                 min_value=0.0,
                 max_value=selected_current_quantity,
                 value=0.0,
-                step=1.0,
-                key="stock_adjustment_quantity",
+                step=0.1,
+                key=(
+                    f"stock_adjustment_quantity_"
+                    f"{selected_adjustment_batch_id}"
+                ),
             )
             adjustment_reason = st.selectbox(
                 "조정 사유",
@@ -803,13 +806,19 @@ else:
                     "재고 실사 조정",
                     "기타",
                 ],
-                key="stock_adjustment_reason",
+                key=(
+                    f"stock_adjustment_reason_"
+                    f"{selected_adjustment_batch_id}"
+                ),
             )
 
         with adjustment_col2:
             adjustment_memo = st.text_input(
                 "조정 메모 (선택)",
-                key="stock_adjustment_memo",
+                key=(
+                    f"stock_adjustment_memo_"
+                    f"{selected_adjustment_batch_id}"
+                ),
             )
             estimated_adjustment_value = (
                 float(adjustment_quantity) * selected_unit_price
@@ -826,7 +835,10 @@ else:
         )
         confirm_stock_adjustment = st.checkbox(
             "선택한 수량만큼 재고를 감소시키고 지출 내역을 기록하는 것에 동의합니다.",
-            key="confirm_stock_adjustment",
+            key=(
+                f"confirm_stock_adjustment_"
+                f"{selected_adjustment_batch_id}"
+            ),
         )
         adjustment_is_valid = (
             selected_current_quantity > 0
@@ -862,6 +874,7 @@ else:
                     )
                     st.rerun()
 
+st.divider()
 section_title("재료 마스터 요약")
 
 if ingredient_raw_df.empty:
