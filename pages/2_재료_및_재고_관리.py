@@ -62,7 +62,9 @@ def load_ingredient_master():
             unit,
             unit_price,
             is_essential,
-            category
+            category,
+            COALESCE(min_stock_quantity, 0) AS min_stock_quantity,
+            COALESCE(reorder_quantity, 0) AS reorder_quantity
         FROM ingredient_master
         ORDER BY category, name;
     """
@@ -71,6 +73,85 @@ def load_ingredient_master():
         query,
         "재료 마스터 데이터를 불러오는 중 오류가 발생했습니다."
     )
+
+
+def load_ingredient_reorder_thresholds():
+    return run_query(
+        """
+        WITH usable_stock AS (
+            SELECT
+                ingredient_id,
+                SUM(current_quantity) AS usable_quantity
+            FROM stock_batches
+            WHERE current_quantity > 0
+              AND expiration_date >= CURRENT_DATE
+            GROUP BY ingredient_id
+        )
+        SELECT
+            ingredients.id AS ingredient_id,
+            ingredients.name AS ingredient_name,
+            ingredients.category,
+            ingredients.unit,
+            ingredients.is_essential,
+            COALESCE(stock.usable_quantity, 0) AS usable_quantity,
+            COALESCE(ingredients.min_stock_quantity, 0)
+                AS min_stock_quantity,
+            COALESCE(ingredients.reorder_quantity, 0)
+                AS reorder_quantity,
+            GREATEST(
+                COALESCE(ingredients.min_stock_quantity, 0)
+                - COALESCE(stock.usable_quantity, 0),
+                0
+            ) AS threshold_shortage_quantity,
+            CASE
+                WHEN COALESCE(stock.usable_quantity, 0) <= 0
+                    THEN '발주 필요'
+                WHEN COALESCE(stock.usable_quantity, 0)
+                    < COALESCE(ingredients.min_stock_quantity, 0)
+                    THEN '발주 검토'
+                ELSE '재고 충분'
+            END AS reorder_status
+        FROM ingredient_master ingredients
+        LEFT JOIN usable_stock stock
+            ON ingredients.id = stock.ingredient_id
+        ORDER BY ingredients.category, ingredients.name;
+        """,
+        "재료별 발주 기준을 불러오는 중 오류가 발생했습니다.",
+    )
+
+
+def update_ingredient_reorder_threshold(
+    ingredient_id,
+    min_stock_quantity,
+    reorder_quantity,
+):
+    query = text("""
+        UPDATE ingredient_master
+        SET
+            min_stock_quantity = :min_stock_quantity,
+            reorder_quantity = :reorder_quantity
+        WHERE id = :ingredient_id;
+    """)
+
+    try:
+        conn = get_connection()
+        with conn.session as session:
+            session.execute(
+                query,
+                {
+                    "ingredient_id": int(ingredient_id),
+                    "min_stock_quantity": float(min_stock_quantity),
+                    "reorder_quantity": float(reorder_quantity),
+                },
+            )
+            session.commit()
+        return True
+    except Exception:
+        st.error(
+            "발주 기준을 저장하는 중 오류가 발생했습니다. "
+            "입력값과 DB 연결 상태를 확인해 주세요."
+        )
+        return False
 
 
 def load_stock_batches():
@@ -407,6 +488,9 @@ def delete_stock_batch(stock_id):
         st.error("재고 배치 정보를 삭제하는 중 오류가 발생했습니다. DB 연결 상태를 확인해 주세요.")
         return False
 
+if "reorder_threshold_success" in st.session_state:
+    st.success(st.session_state.pop("reorder_threshold_success"))
+
 if "purchase_registration_success" in st.session_state:
     st.success(st.session_state.pop("purchase_registration_success"))
 
@@ -427,6 +511,125 @@ if "stock_delete_success" in st.session_state:
 
 ingredient_raw_df = load_ingredient_master()
 stock_raw_df = load_stock_batches()
+
+section_title("재료별 발주 기준 관리")
+st.info(
+    "재료별 최소 재고 기준과 구매 시 권장 발주 수량을 관리합니다. "
+    "사용 가능 재고는 수량이 0보다 크고 유통기한이 지나지 않은 배치만 합산합니다."
+)
+
+reorder_threshold_df = load_ingredient_reorder_thresholds()
+
+if reorder_threshold_df.empty:
+    st.info("발주 기준을 관리할 재료 데이터가 없습니다.")
+else:
+    threshold_display_df = reorder_threshold_df.copy()
+    threshold_display_df["is_essential"] = threshold_display_df[
+        "is_essential"
+    ].map(lambda value: "필수" if bool(value) else "일반")
+    threshold_display_df = threshold_display_df.rename(
+        columns={
+            "ingredient_name": "재료명",
+            "category": "카테고리",
+            "unit": "단위",
+            "is_essential": "필수 재료 여부",
+            "usable_quantity": "현재 사용 가능 재고",
+            "min_stock_quantity": "최소 재고 기준",
+            "reorder_quantity": "권장 발주 수량",
+            "threshold_shortage_quantity": "부족 기준 수량",
+            "reorder_status": "발주 상태",
+        }
+    )
+    st.dataframe(
+        threshold_display_df[
+            [
+                "재료명",
+                "카테고리",
+                "단위",
+                "필수 재료 여부",
+                "현재 사용 가능 재고",
+                "최소 재고 기준",
+                "권장 발주 수량",
+                "부족 기준 수량",
+                "발주 상태",
+            ]
+        ],
+        use_container_width=True,
+        hide_index=True,
+        column_config={
+            "현재 사용 가능 재고": st.column_config.NumberColumn(
+                format="%.2f"
+            ),
+            "최소 재고 기준": st.column_config.NumberColumn(
+                format="%.2f"
+            ),
+            "권장 발주 수량": st.column_config.NumberColumn(
+                format="%.2f"
+            ),
+            "부족 기준 수량": st.column_config.NumberColumn(
+                format="%.2f"
+            ),
+        },
+    )
+
+    threshold_label_map = {
+        int(row["ingredient_id"]): (
+            f"{row['ingredient_name']} ({row['unit']})"
+        )
+        for _, row in reorder_threshold_df.iterrows()
+    }
+    selected_threshold_ingredient_id = st.selectbox(
+        "발주 기준을 수정할 재료",
+        options=list(threshold_label_map.keys()),
+        format_func=lambda ingredient_id: threshold_label_map[
+            ingredient_id
+        ],
+        key="reorder_threshold_ingredient",
+    )
+    selected_threshold_row = reorder_threshold_df[
+        reorder_threshold_df["ingredient_id"]
+        == selected_threshold_ingredient_id
+    ].iloc[0]
+
+    with st.form(
+        f"reorder_threshold_form_{selected_threshold_ingredient_id}"
+    ):
+        threshold_col1, threshold_col2 = st.columns(2)
+        with threshold_col1:
+            edited_min_stock_quantity = st.number_input(
+                "최소 재고 기준",
+                min_value=0.0,
+                value=float(
+                    selected_threshold_row["min_stock_quantity"] or 0
+                ),
+                step=0.1,
+            )
+        with threshold_col2:
+            edited_reorder_quantity = st.number_input(
+                "권장 발주 수량",
+                min_value=0.0,
+                value=float(
+                    selected_threshold_row["reorder_quantity"] or 0
+                ),
+                step=0.1,
+            )
+
+        submitted_threshold = st.form_submit_button(
+            "발주 기준 저장",
+            type="primary",
+        )
+        if submitted_threshold:
+            if update_ingredient_reorder_threshold(
+                selected_threshold_ingredient_id,
+                edited_min_stock_quantity,
+                edited_reorder_quantity,
+            ):
+                st.session_state["reorder_threshold_success"] = (
+                    "재료의 최소 재고 기준과 권장 발주 수량이 저장되었습니다."
+                )
+                st.rerun()
+
+st.divider()
 
 section_title("재료 구매 등록")
 st.info(
