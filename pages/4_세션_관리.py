@@ -28,6 +28,19 @@ STATUS_LABELS = {
     "completed": "완료",
     "cancelled": "취소",
 }
+SESSION_PREFILL_KEYS = (
+    "prefill_session_recipe_id",
+    "prefill_session_recipe_name",
+    "prefill_session_target_quantity",
+    "prefill_session_unit_type",
+    "prefill_session_estimated_cost",
+    "prefill_session_shortage_count",
+)
+
+
+def clear_session_prefill():
+    for key in SESSION_PREFILL_KEYS:
+        st.session_state.pop(key, None)
 
 
 def load_sessions():
@@ -331,30 +344,92 @@ def generate_preparation_priority(api_key, action_sessions_df):
     return advice
 
 
-def add_session(session_date, title, status, memo):
-    query = text("""
-        INSERT INTO baking_sessions (session_date, title, status, memo)
-        VALUES (:session_date, :title, :status, :memo);
+def add_session(
+    session_date,
+    title,
+    status,
+    memo,
+    prefill_recipe_id=None,
+    prefill_target_quantity=None,
+):
+    session_query = text("""
+        INSERT INTO baking_sessions (
+            session_date,
+            title,
+            status,
+            memo
+        )
+        VALUES (
+            :session_date,
+            :title,
+            :status,
+            :memo
+        )
+        RETURNING id;
     """)
+    recipe_query = text("""
+        INSERT INTO session_recipes (
+            session_id,
+            recipe_id,
+            target_quantity
+        )
+        SELECT
+            :session_id,
+            :recipe_id,
+            :target_quantity
+        WHERE NOT EXISTS (
+            SELECT 1
+            FROM session_recipes
+            WHERE session_id = :session_id
+              AND recipe_id = :recipe_id
+        );
+    """)
+
+    has_recipe_prefill = prefill_recipe_id is not None
+    if has_recipe_prefill:
+        if (
+            prefill_target_quantity is None
+            or float(prefill_target_quantity) <= 0
+        ):
+            st.error("전달된 목표 생산량이 올바르지 않습니다.")
+            return False
+        status = "planned"
 
     try:
         conn = get_connection()
         with conn.session as session:
-            session.execute(
-                query,
-                {
-                    "session_date": session_date,
-                    "title": title,
-                    "status": status,
-                    "memo": memo,
-                },
-            )
-            session.commit()
+            try:
+                new_session_id = session.execute(
+                    session_query,
+                    {
+                        "session_date": session_date,
+                        "title": title,
+                        "status": status,
+                        "memo": memo,
+                    },
+                ).scalar_one()
+
+                if has_recipe_prefill:
+                    session.execute(
+                        recipe_query,
+                        {
+                            "session_id": int(new_session_id),
+                            "recipe_id": int(prefill_recipe_id),
+                            "target_quantity": float(
+                                prefill_target_quantity
+                            ),
+                        },
+                    )
+
+                session.commit()
+            except Exception:
+                session.rollback()
+                raise
         return True
     except Exception:
         st.error(
             "베이킹 세션을 등록하는 중 오류가 발생했습니다. "
-            "입력값과 DB 연결 상태를 확인해 주세요."
+            "세션과 전달된 레시피는 모두 저장되지 않았습니다."
         )
         return False
 
@@ -519,8 +594,81 @@ else:
 
     section_title("신규 세션 등록")
 
-    with st.expander("새 베이킹 세션 등록하기"):
-        with st.form("add_baking_session_form", clear_on_submit=True):
+    prefill_recipe_id = st.session_state.get(
+        "prefill_session_recipe_id"
+    )
+    has_session_prefill = prefill_recipe_id is not None
+    prefill_recipe_name = str(
+        st.session_state.get(
+            "prefill_session_recipe_name",
+            "선택한 레시피",
+        )
+    )
+    prefill_target_quantity = st.session_state.get(
+        "prefill_session_target_quantity"
+    )
+    prefill_unit_type = str(
+        st.session_state.get("prefill_session_unit_type", "")
+    )
+    prefill_estimated_cost = float(
+        st.session_state.get(
+            "prefill_session_estimated_cost",
+            0,
+        )
+        or 0
+    )
+    prefill_shortage_count = int(
+        st.session_state.get(
+            "prefill_session_shortage_count",
+            0,
+        )
+        or 0
+    )
+
+    if has_session_prefill:
+        st.info(
+            "레시피 배합 계산기에서 전달된 세션 계획 정보입니다."
+        )
+        prefill_columns = st.columns(4)
+        with prefill_columns[0]:
+            st.metric("선택 레시피", prefill_recipe_name)
+        with prefill_columns[1]:
+            st.metric(
+                "목표 생산량",
+                f"{float(prefill_target_quantity or 0):,.2f}"
+                f"{prefill_unit_type}",
+            )
+        with prefill_columns[2]:
+            st.metric(
+                "예상 재료비",
+                f"{prefill_estimated_cost:,.0f}원",
+            )
+        with prefill_columns[3]:
+            st.metric(
+                "부족 재료 수",
+                f"{prefill_shortage_count}개",
+            )
+        st.caption(
+            "세션을 등록하면 위 레시피가 목표 생산량과 함께 자동으로 "
+            "연결됩니다. 새 세션 상태는 예정으로 저장됩니다."
+        )
+        if st.button(
+            "전달된 세션 계획 초기화",
+            key="clear_session_plan_prefill",
+        ):
+            clear_session_prefill()
+            st.rerun()
+
+    with st.expander(
+        "새 베이킹 세션 등록하기",
+        expanded=has_session_prefill,
+    ):
+        form_key = (
+            f"add_baking_session_form_{prefill_recipe_id}"
+            if has_session_prefill
+            else "add_baking_session_form"
+        )
+        with st.form(form_key, clear_on_submit=True):
             form_col1, form_col2 = st.columns(2)
 
             with form_col1:
@@ -528,29 +676,69 @@ else:
                     "세션 날짜",
                     value=date.today(),
                 )
-                new_status = st.selectbox(
-                    "상태",
-                    options=list(STATUS_LABELS.keys()),
-                    format_func=lambda status: STATUS_LABELS[status],
-                )
+                if has_session_prefill:
+                    new_status = st.selectbox(
+                        "상태",
+                        options=["planned"],
+                        format_func=lambda status: STATUS_LABELS[status],
+                        disabled=True,
+                    )
+                else:
+                    new_status = st.selectbox(
+                        "상태",
+                        options=list(STATUS_LABELS.keys()),
+                        format_func=lambda status: STATUS_LABELS[status],
+                    )
 
             with form_col2:
                 new_title = st.text_input("세션명")
                 new_memo = st.text_area("메모")
 
-            submitted_session = st.form_submit_button("세션 등록", type="primary")
+            submitted_session = st.form_submit_button(
+                "세션 등록",
+                type="primary",
+            )
 
             if submitted_session:
                 if not new_title.strip():
                     st.error("세션명을 입력해 주세요.")
+                elif (
+                    has_session_prefill
+                    and (
+                        prefill_target_quantity is None
+                        or float(prefill_target_quantity) <= 0
+                    )
+                ):
+                    st.error(
+                        "전달된 목표 생산량이 올바르지 않습니다. "
+                        "세션 계획을 초기화한 뒤 다시 전달해 주세요."
+                    )
                 elif add_session(
                     session_date=new_session_date,
                     title=new_title.strip(),
-                    status=new_status,
+                    status=(
+                        "planned"
+                        if has_session_prefill
+                        else new_status
+                    ),
                     memo=new_memo.strip(),
+                    prefill_recipe_id=(
+                        prefill_recipe_id
+                        if has_session_prefill
+                        else None
+                    ),
+                    prefill_target_quantity=(
+                        prefill_target_quantity
+                        if has_session_prefill
+                        else None
+                    ),
                 ):
+                    clear_session_prefill()
                     st.session_state["session_add_success"] = (
-                        "새 베이킹 세션이 등록되었습니다."
+                        "새 베이킹 세션이 등록되었으며 전달된 레시피 계획도 "
+                        "함께 저장되었습니다."
+                        if has_session_prefill
+                        else "새 베이킹 세션이 등록되었습니다."
                     )
                     st.rerun()
 
