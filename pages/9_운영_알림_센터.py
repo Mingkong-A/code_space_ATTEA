@@ -141,12 +141,19 @@ def load_reorder_ingredients(has_is_essential):
             ingredients.unit,
             {essential_expression} AS is_essential,
             COALESCE(stock.usable_quantity, 0) AS usable_quantity,
+            COALESCE(ingredients.min_stock_quantity, 0)
+                AS min_stock_quantity,
+            COALESCE(ingredients.reorder_quantity, 0)
+                AS reorder_quantity,
+            GREATEST(
+                COALESCE(ingredients.min_stock_quantity, 0)
+                - COALESCE(stock.usable_quantity, 0),
+                0
+            ) AS threshold_shortage_quantity,
             CASE
                 WHEN COALESCE(stock.usable_quantity, 0) <= 0
                     THEN '사용 가능한 재고가 없어 발주 필요'
-                WHEN {essential_expression}
-                 AND COALESCE(stock.usable_quantity, 0) <= 1
-                    THEN '필수 재료의 사용 가능 재고가 1 이하로 발주 검토'
+                ELSE '사용 가능한 재고가 최소 재고 기준보다 적어 발주 검토'
             END AS recommendation_reason,
             CASE
                 WHEN COALESCE(stock.usable_quantity, 0) <= 0
@@ -157,10 +164,8 @@ def load_reorder_ingredients(has_is_essential):
         LEFT JOIN usable_stock stock
             ON ingredients.id = stock.ingredient_id
         WHERE COALESCE(stock.usable_quantity, 0) <= 0
-           OR (
-                {essential_expression}
-                AND COALESCE(stock.usable_quantity, 0) <= 1
-           )
+           OR COALESCE(stock.usable_quantity, 0)
+                < COALESCE(ingredients.min_stock_quantity, 0)
         ORDER BY
             CASE
                 WHEN COALESCE(stock.usable_quantity, 0) <= 0 THEN 0
@@ -170,7 +175,6 @@ def load_reorder_ingredients(has_is_essential):
         """,
         "발주 필요 재료를 불러오는 중 오류가 발생했습니다.",
     )
-
 
 def load_sessions_needing_action():
     return run_query(
@@ -341,6 +345,9 @@ def build_action_center_prompt(
         (
             f"- {row['ingredient_name']} / {row['reorder_status']} / "
             f"사용 가능 {float(row['usable_quantity']):.2f}"
+            f"{row['unit'] or ''} / 최소 기준 "
+            f"{float(row['min_stock_quantity']):.2f}{row['unit'] or ''} / "
+            f"권장 발주 {float(row['reorder_quantity']):.2f}"
             f"{row['unit'] or ''} / {row['recommendation_reason']}"
         )
         for _, row in reorder_df.head(15).iterrows()
@@ -511,6 +518,9 @@ else:
         columns={
             "ingredient_name": "재료명",
             "usable_quantity": "현재 사용 가능 재고",
+            "min_stock_quantity": "최소 재고 기준",
+            "reorder_quantity": "권장 발주 수량",
+            "threshold_shortage_quantity": "부족 기준 수량",
             "unit": "단위",
             "is_essential": "필수 재료 여부",
             "recommendation_reason": "추천 사유",
@@ -522,6 +532,9 @@ else:
             [
                 "재료명",
                 "현재 사용 가능 재고",
+                "최소 재고 기준",
+                "권장 발주 수량",
+                "부족 기준 수량",
                 "단위",
                 "필수 재료 여부",
                 "발주 상태",
@@ -532,6 +545,15 @@ else:
         hide_index=True,
         column_config={
             "현재 사용 가능 재고": st.column_config.NumberColumn(
+                format="%.2f"
+            ),
+            "최소 재고 기준": st.column_config.NumberColumn(
+                format="%.2f"
+            ),
+            "권장 발주 수량": st.column_config.NumberColumn(
+                format="%.2f"
+            ),
+            "부족 기준 수량": st.column_config.NumberColumn(
                 format="%.2f"
             ),
         },
