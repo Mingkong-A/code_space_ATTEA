@@ -628,6 +628,7 @@ def render_top_nav(active_page):
         ("Sessions", "/Sessions"),
         ("Budget", "/Budget"),
         ("Member Analytics", "/Member_Analytics"),
+        ("Inventory Analytics", "/Inventory_Analytics"),
     ]
 
     nav_links = []
