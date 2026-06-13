@@ -2,10 +2,15 @@ from datetime import date
 
 import pandas as pd
 import streamlit as st
+from google import genai
 from sqlalchemy import text
 
 from db_utils import get_connection, run_query
-from session_detail.session_detail import show_session_detail
+from session_detail.session_detail import (
+    GEMINI_SUMMARY_MODEL,
+    get_gemini_error_message,
+    show_session_detail,
+)
 from ui_style import apply_custom_style, page_header, render_top_nav, section_title
 
 
@@ -52,6 +57,278 @@ def load_sessions():
         query,
         "베이킹 세션 데이터를 불러오는 중 오류가 발생했습니다.",
     )
+
+
+def load_session_preparation_board():
+    return run_query(
+        """
+        WITH recipe_counts AS (
+            SELECT
+                session_id,
+                COUNT(*) AS recipe_count
+            FROM session_recipes
+            GROUP BY session_id
+        ),
+        member_counts AS (
+            SELECT
+                session_id,
+                COUNT(*) AS member_count
+            FROM session_members
+            GROUP BY session_id
+        ),
+        required_by_ingredient AS (
+            SELECT
+                sr.session_id,
+                ri.ingredient_id,
+                SUM(
+                    ri.required_quantity
+                    * (
+                        sr.target_quantity::numeric
+                        / NULLIF(r.base_unit_count, 0)
+                    )
+                ) AS required_quantity
+            FROM session_recipes sr
+            JOIN recipes r
+                ON sr.recipe_id = r.id
+            JOIN recipe_ingredients ri
+                ON sr.recipe_id = ri.recipe_id
+            GROUP BY sr.session_id, ri.ingredient_id
+        ),
+        usable_stock AS (
+            SELECT
+                ingredient_id,
+                SUM(current_quantity) AS usable_quantity
+            FROM stock_batches
+            WHERE current_quantity > 0
+              AND expiration_date >= CURRENT_DATE
+            GROUP BY ingredient_id
+        ),
+        readiness_summary AS (
+            SELECT
+                required.session_id,
+                COUNT(*) AS required_ingredient_count,
+                COUNT(*) FILTER (
+                    WHERE COALESCE(stock.usable_quantity, 0)
+                        >= required.required_quantity
+                ) AS covered_ingredient_count,
+                COUNT(*) FILTER (
+                    WHERE COALESCE(stock.usable_quantity, 0)
+                        < required.required_quantity
+                ) AS shortage_ingredient_count,
+                COALESCE(
+                    SUM(
+                        GREATEST(
+                            required.required_quantity
+                            - COALESCE(stock.usable_quantity, 0),
+                            0
+                        ) * COALESCE(im.unit_price, 0)
+                    ),
+                    0
+                ) AS estimated_shortage_cost
+            FROM required_by_ingredient required
+            JOIN ingredient_master im
+                ON required.ingredient_id = im.id
+            LEFT JOIN usable_stock stock
+                ON required.ingredient_id = stock.ingredient_id
+            GROUP BY required.session_id
+        )
+        SELECT
+            bs.id AS session_id,
+            bs.title AS session_title,
+            bs.session_date,
+            bs.status,
+            COALESCE(recipes.recipe_count, 0) AS recipe_count,
+            COALESCE(members.member_count, 0) AS member_count,
+            COALESCE(readiness.required_ingredient_count, 0)
+                AS required_ingredient_count,
+            COALESCE(readiness.covered_ingredient_count, 0)
+                AS covered_ingredient_count,
+            COALESCE(readiness.shortage_ingredient_count, 0)
+                AS shortage_ingredient_count,
+            COALESCE(readiness.estimated_shortage_cost, 0)
+                AS estimated_shortage_cost,
+            CASE
+                WHEN COALESCE(readiness.required_ingredient_count, 0) > 0
+                THEN ROUND(
+                    100.0
+                    * COALESCE(readiness.covered_ingredient_count, 0)
+                    / readiness.required_ingredient_count,
+                    1
+                )
+                ELSE 0
+            END AS readiness_rate
+        FROM baking_sessions bs
+        LEFT JOIN recipe_counts recipes
+            ON bs.id = recipes.session_id
+        LEFT JOIN member_counts members
+            ON bs.id = members.session_id
+        LEFT JOIN readiness_summary readiness
+            ON bs.id = readiness.session_id
+        WHERE bs.status = 'planned'
+        ORDER BY bs.session_date ASC, bs.id ASC;
+        """,
+        "세션 준비 상태를 불러오는 중 오류가 발생했습니다.",
+    )
+
+
+def load_preparation_recipe_details():
+    return run_query(
+        """
+        SELECT
+            sr.session_id,
+            r.name AS recipe_name,
+            sr.target_quantity,
+            r.unit_type
+        FROM session_recipes sr
+        JOIN recipes r
+            ON sr.recipe_id = r.id
+        JOIN baking_sessions bs
+            ON sr.session_id = bs.id
+        WHERE bs.status = 'planned'
+        ORDER BY sr.session_id, r.name;
+        """,
+        "준비 상태 보드의 레시피 상세를 불러오는 중 오류가 발생했습니다.",
+    )
+
+
+def load_preparation_member_details():
+    return run_query(
+        """
+        SELECT
+            sm.session_id,
+            m.name AS member_name,
+            sm.role AS session_role
+        FROM session_members sm
+        JOIN members m
+            ON sm.member_id = m.id
+        JOIN baking_sessions bs
+            ON sm.session_id = bs.id
+        WHERE bs.status = 'planned'
+        ORDER BY sm.session_id, m.name;
+        """,
+        "준비 상태 보드의 참여 부원 상세를 불러오는 중 오류가 발생했습니다.",
+    )
+
+
+def load_preparation_shortage_details():
+    return run_query(
+        """
+        WITH required_by_ingredient AS (
+            SELECT
+                sr.session_id,
+                ri.ingredient_id,
+                SUM(
+                    ri.required_quantity
+                    * (
+                        sr.target_quantity::numeric
+                        / NULLIF(r.base_unit_count, 0)
+                    )
+                ) AS required_quantity
+            FROM session_recipes sr
+            JOIN recipes r
+                ON sr.recipe_id = r.id
+            JOIN recipe_ingredients ri
+                ON sr.recipe_id = ri.recipe_id
+            JOIN baking_sessions bs
+                ON sr.session_id = bs.id
+            WHERE bs.status = 'planned'
+            GROUP BY sr.session_id, ri.ingredient_id
+        ),
+        usable_stock AS (
+            SELECT
+                ingredient_id,
+                SUM(current_quantity) AS usable_quantity
+            FROM stock_batches
+            WHERE current_quantity > 0
+              AND expiration_date >= CURRENT_DATE
+            GROUP BY ingredient_id
+        )
+        SELECT
+            required.session_id,
+            im.name AS ingredient_name,
+            required.required_quantity,
+            COALESCE(stock.usable_quantity, 0) AS usable_quantity,
+            GREATEST(
+                required.required_quantity
+                - COALESCE(stock.usable_quantity, 0),
+                0
+            ) AS shortage_quantity,
+            im.unit,
+            COALESCE(im.unit_price, 0) AS unit_price,
+            GREATEST(
+                required.required_quantity
+                - COALESCE(stock.usable_quantity, 0),
+                0
+            ) * COALESCE(im.unit_price, 0)
+                AS estimated_purchase_cost
+        FROM required_by_ingredient required
+        JOIN ingredient_master im
+            ON required.ingredient_id = im.id
+        LEFT JOIN usable_stock stock
+            ON required.ingredient_id = stock.ingredient_id
+        WHERE COALESCE(stock.usable_quantity, 0)
+            < required.required_quantity
+        ORDER BY required.session_id, estimated_purchase_cost DESC, im.name;
+        """,
+        "준비 상태 보드의 부족 재료를 불러오는 중 오류가 발생했습니다.",
+    )
+
+
+def determine_preparation_status(row):
+    if int(row["recipe_count"]) <= 0:
+        return "레시피 미등록"
+    if int(row["shortage_ingredient_count"]) > 0:
+        return "재료 구매 필요"
+    if int(row["member_count"]) <= 0:
+        return "부원 배정 필요"
+    if int(row["required_ingredient_count"]) <= 0:
+        return "확인 필요"
+    if float(row["readiness_rate"]) >= 100:
+        return "준비 완료"
+    return "확인 필요"
+
+
+def build_preparation_priority_prompt(action_sessions_df):
+    session_lines = []
+    for _, row in action_sessions_df.iterrows():
+        session_lines.append(
+            (
+                f"- {row['session_title']} / {row['session_date']} / "
+                f"{row['preparation_status']} / "
+                f"부족 재료 {int(row['shortage_ingredient_count'])}개 / "
+                f"예상 구매 {float(row['estimated_shortage_cost']):,.0f}원 / "
+                f"참여 부원 {int(row['member_count'])}명"
+            )
+        )
+
+    return f"""
+당신은 대학 베이킹 동아리의 세션 준비 운영을 돕는 조언자입니다.
+아래 요약 데이터만 사용해 간결한 한국어 준비 우선순위 안내를 작성하세요.
+구매나 재고 차감이 이미 실행되었다고 가정하지 마세요.
+
+준비가 필요한 세션:
+{chr(10).join(session_lines)}
+
+다음 내용을 짧은 불릿으로 포함하세요:
+1. 먼저 준비해야 할 세션과 이유
+2. 우선 확인하거나 구매해야 할 항목
+3. 부원 배정이 필요한 세션
+4. 동아리 운영을 위한 짧은 실무 조언
+
+날짜가 빠르고 준비 문제가 많은 세션을 우선하되 데이터에 없는 내용을 추측하지 마세요.
+""".strip()
+
+
+def generate_preparation_priority(api_key, action_sessions_df):
+    client = genai.Client(api_key=api_key)
+    response = client.models.generate_content(
+        model=GEMINI_SUMMARY_MODEL,
+        contents=build_preparation_priority_prompt(action_sessions_df),
+    )
+    advice = (response.text or "").strip()
+    if not advice:
+        raise RuntimeError("Gemini returned an empty response.")
+    return advice
 
 
 def add_session(session_date, title, status, memo):
@@ -280,6 +557,341 @@ else:
     st.divider()
     sessions_df = load_sessions()
 
+    section_title("세션 준비 상태 보드")
+    st.info(
+        "예정 상태인 세션의 레시피, 참여 부원과 사용 가능한 재고를 "
+        "읽기 전용으로 비교합니다."
+    )
+
+    preparation_df = load_session_preparation_board()
+
+    if preparation_df.empty:
+        st.info("준비 상태를 확인할 예정 세션이 없습니다.")
+    else:
+        preparation_df = preparation_df.copy()
+        preparation_df["session_date"] = pd.to_datetime(
+            preparation_df["session_date"],
+            errors="coerce",
+        )
+        preparation_df["preparation_status"] = preparation_df.apply(
+            determine_preparation_status,
+            axis=1,
+        )
+
+        prep_filter_col1, prep_filter_col2, prep_filter_col3 = st.columns(3)
+        preparation_status_options = [
+            "준비 완료",
+            "재료 구매 필요",
+            "레시피 미등록",
+            "부원 배정 필요",
+            "확인 필요",
+        ]
+        available_preparation_statuses = [
+            status
+            for status in preparation_status_options
+            if status in set(preparation_df["preparation_status"])
+        ]
+
+        with prep_filter_col1:
+            selected_preparation_statuses = st.multiselect(
+                "준비 상태 필터",
+                options=available_preparation_statuses,
+                default=available_preparation_statuses,
+                key="preparation_status_filter",
+            )
+        with prep_filter_col2:
+            preparation_start_date = st.date_input(
+                "준비 보드 시작 날짜",
+                value=preparation_df["session_date"].min().date(),
+                key="preparation_start_date",
+            )
+        with prep_filter_col3:
+            preparation_end_date = st.date_input(
+                "준비 보드 종료 날짜",
+                value=preparation_df["session_date"].max().date(),
+                key="preparation_end_date",
+            )
+
+        show_action_only = st.checkbox(
+            "조치가 필요한 세션만 보기",
+            value=False,
+            key="preparation_action_only",
+        )
+
+        filtered_preparation_df = preparation_df.copy()
+        if selected_preparation_statuses:
+            filtered_preparation_df = filtered_preparation_df[
+                filtered_preparation_df["preparation_status"].isin(
+                    selected_preparation_statuses
+                )
+            ].copy()
+        else:
+            filtered_preparation_df = filtered_preparation_df.iloc[0:0].copy()
+
+        filtered_preparation_df = filtered_preparation_df[
+            (
+                filtered_preparation_df["session_date"].dt.date
+                >= preparation_start_date
+            )
+            & (
+                filtered_preparation_df["session_date"].dt.date
+                <= preparation_end_date
+            )
+        ].copy()
+
+        if show_action_only:
+            filtered_preparation_df = filtered_preparation_df[
+                filtered_preparation_df["preparation_status"]
+                != "준비 완료"
+            ].copy()
+
+        if preparation_start_date > preparation_end_date:
+            st.warning(
+                "준비 보드 시작 날짜는 종료 날짜보다 늦을 수 없습니다."
+            )
+        elif filtered_preparation_df.empty:
+            st.info("선택한 조건에 해당하는 세션 준비 상태가 없습니다.")
+        else:
+            board_display_df = filtered_preparation_df.copy()
+            board_display_df["session_date"] = board_display_df[
+                "session_date"
+            ].dt.strftime("%Y-%m-%d")
+            board_display_df["status"] = board_display_df["status"].map(
+                lambda status: STATUS_LABELS.get(status, status)
+            )
+            board_display_df["readiness_rate"] = board_display_df[
+                "readiness_rate"
+            ].map(lambda value: f"{float(value):.1f}%")
+            board_display_df["estimated_shortage_cost"] = board_display_df[
+                "estimated_shortage_cost"
+            ].map(lambda value: f"{float(value):,.0f}원")
+            board_display_df = board_display_df.rename(
+                columns={
+                    "session_title": "세션명",
+                    "session_date": "세션 날짜",
+                    "status": "상태",
+                    "recipe_count": "레시피 수",
+                    "member_count": "참여 부원 수",
+                    "readiness_rate": "재료 준비율",
+                    "shortage_ingredient_count": "부족 재료 수",
+                    "estimated_shortage_cost": "예상 추가 구매 비용",
+                    "preparation_status": "준비 상태",
+                }
+            )
+            st.dataframe(
+                board_display_df[
+                    [
+                        "세션명",
+                        "세션 날짜",
+                        "상태",
+                        "레시피 수",
+                        "참여 부원 수",
+                        "재료 준비율",
+                        "부족 재료 수",
+                        "예상 추가 구매 비용",
+                        "준비 상태",
+                    ]
+                ],
+                use_container_width=True,
+                hide_index=True,
+            )
+
+            preparation_recipes_df = load_preparation_recipe_details()
+            preparation_members_df = load_preparation_member_details()
+            preparation_shortages_df = load_preparation_shortage_details()
+
+            for _, preparation_row in filtered_preparation_df.iterrows():
+                preparation_session_id = int(
+                    preparation_row["session_id"]
+                )
+                with st.expander(
+                    (
+                        f"{preparation_row['session_title']} / "
+                        f"{preparation_row['preparation_status']}"
+                    ),
+                    expanded=False,
+                ):
+                    session_recipe_details = preparation_recipes_df[
+                        preparation_recipes_df["session_id"]
+                        == preparation_session_id
+                    ].copy()
+                    session_member_details = preparation_members_df[
+                        preparation_members_df["session_id"]
+                        == preparation_session_id
+                    ].copy()
+                    session_shortage_details = preparation_shortages_df[
+                        preparation_shortages_df["session_id"]
+                        == preparation_session_id
+                    ].copy()
+
+                    detail_col1, detail_col2 = st.columns(2)
+                    with detail_col1:
+                        st.write("레시피")
+                        if session_recipe_details.empty:
+                            st.info("등록된 레시피가 없습니다.")
+                        else:
+                            recipe_detail_df = session_recipe_details.rename(
+                                columns={
+                                    "recipe_name": "레시피명",
+                                    "target_quantity": "목표 수량",
+                                    "unit_type": "단위",
+                                }
+                            )
+                            st.dataframe(
+                                recipe_detail_df[
+                                    ["레시피명", "목표 수량", "단위"]
+                                ],
+                                use_container_width=True,
+                                hide_index=True,
+                            )
+
+                    with detail_col2:
+                        st.write("참여 부원")
+                        if session_member_details.empty:
+                            st.info("배정된 참여 부원이 없습니다.")
+                        else:
+                            member_detail_df = session_member_details.copy()
+                            member_detail_df["session_role"] = (
+                                member_detail_df["session_role"].map(
+                                    lambda role: {
+                                        "participant": "참여자",
+                                        "leader": "리더",
+                                        "assistant": "보조",
+                                    }.get(role, role or "역할 미지정")
+                                )
+                            )
+                            member_detail_df = member_detail_df.rename(
+                                columns={
+                                    "member_name": "부원명",
+                                    "session_role": "담당 역할",
+                                }
+                            )
+                            st.dataframe(
+                                member_detail_df[
+                                    ["부원명", "담당 역할"]
+                                ],
+                                use_container_width=True,
+                                hide_index=True,
+                            )
+
+                    st.write("부족 재료")
+                    if session_shortage_details.empty:
+                        if int(preparation_row["recipe_count"]) > 0:
+                            st.success("현재 확인된 부족 재료가 없습니다.")
+                        else:
+                            st.info(
+                                "레시피가 없어 부족 재료를 계산할 수 없습니다."
+                            )
+                    else:
+                        shortage_detail_df = session_shortage_details.rename(
+                            columns={
+                                "ingredient_name": "재료명",
+                                "required_quantity": "필요 수량",
+                                "usable_quantity": "사용 가능 재고",
+                                "shortage_quantity": "부족 수량",
+                                "unit": "단위",
+                                "estimated_purchase_cost": "예상 구매 비용",
+                            }
+                        )
+                        st.dataframe(
+                            shortage_detail_df[
+                                [
+                                    "재료명",
+                                    "필요 수량",
+                                    "사용 가능 재고",
+                                    "부족 수량",
+                                    "단위",
+                                    "예상 구매 비용",
+                                ]
+                            ],
+                            use_container_width=True,
+                            hide_index=True,
+                            column_config={
+                                "필요 수량": st.column_config.NumberColumn(
+                                    format="%.2f"
+                                ),
+                                "사용 가능 재고": (
+                                    st.column_config.NumberColumn(
+                                        format="%.2f"
+                                    )
+                                ),
+                                "부족 수량": st.column_config.NumberColumn(
+                                    format="%.2f"
+                                ),
+                                "예상 구매 비용": (
+                                    st.column_config.NumberColumn(
+                                        format="₩ %.0f"
+                                    )
+                                ),
+                            },
+                        )
+                        st.metric(
+                            "예상 추가 구매 비용",
+                            (
+                                f"{float(preparation_row['estimated_shortage_cost']):,.0f}원"
+                            ),
+                        )
+
+                    if st.button(
+                        "이 세션 상세 열기",
+                        key=f"open_preparation_session_{preparation_session_id}",
+                    ):
+                        st.session_state["selected_session_id"] = (
+                            preparation_session_id
+                        )
+                        st.rerun()
+
+        st.divider()
+        section_title("Gemini 준비 우선순위 조언")
+        action_sessions_df = preparation_df[
+            preparation_df["preparation_status"] != "준비 완료"
+        ].copy()
+
+        if action_sessions_df.empty:
+            st.success("현재 추가 준비 조치가 필요한 예정 세션이 없습니다.")
+        else:
+            st.info(
+                "버튼을 누르면 조치가 필요한 세션의 요약 정보만 Gemini에 전달합니다."
+            )
+            priority_key = "gemini_session_preparation_priority"
+            if st.button(
+                "Gemini로 준비 우선순위 생성",
+                key="generate_session_preparation_priority",
+            ):
+                try:
+                    gemini_api_key = str(
+                        st.secrets.get("GEMINI_API_KEY", "")
+                    ).strip()
+                except Exception:
+                    gemini_api_key = ""
+
+                if not gemini_api_key:
+                    st.warning(
+                        "GEMINI_API_KEY가 설정되지 않아 준비 우선순위를 생성할 수 없습니다."
+                    )
+                else:
+                    try:
+                        with st.spinner(
+                            "Gemini가 준비 우선순위를 정리하고 있습니다."
+                        ):
+                            st.session_state[priority_key] = (
+                                generate_preparation_priority(
+                                    gemini_api_key,
+                                    action_sessions_df,
+                                )
+                            )
+                    except Exception as error:
+                        st.error(
+                            get_gemini_error_message(
+                                error,
+                                gemini_api_key,
+                            )
+                        )
+
+            if st.session_state.get(priority_key):
+                st.markdown(st.session_state[priority_key])
+
+    st.divider()
     section_title("기존 세션 복사")
     st.info(
         "선택한 세션의 레시피와 참여 부원만 새 세션에 복사합니다. "
