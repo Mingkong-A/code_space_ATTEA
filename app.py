@@ -82,6 +82,8 @@ def get_inventory_metrics():
                 LEFT JOIN usable_stock us
                     ON im.id = us.ingredient_id
                 WHERE COALESCE(us.usable_quantity, 0) <= 0
+                   OR COALESCE(us.usable_quantity, 0)
+                        < COALESCE(im.min_stock_quantity, 0)
             ) AS shortage_count;
         """,
         "재고 운영 지표를 불러오는 중 오류가 발생했습니다.",
@@ -234,14 +236,37 @@ def get_shortage_ingredients():
             im.name AS ingredient_name,
             COALESCE(us.usable_quantity, 0) AS usable_quantity,
             im.unit,
-            im.category
+            im.category,
+            COALESCE(im.min_stock_quantity, 0) AS min_stock_quantity,
+            COALESCE(im.reorder_quantity, 0) AS reorder_quantity,
+            GREATEST(
+                COALESCE(im.min_stock_quantity, 0)
+                - COALESCE(us.usable_quantity, 0),
+                0
+            ) AS threshold_shortage_quantity,
+            CASE
+                WHEN COALESCE(us.usable_quantity, 0) <= 0
+                    THEN '발주 필요'
+                WHEN COALESCE(us.usable_quantity, 0)
+                    < COALESCE(im.min_stock_quantity, 0)
+                    THEN '발주 검토'
+                ELSE '재고 충분'
+            END AS reorder_status
         FROM ingredient_master im
         LEFT JOIN usable_stock us
             ON im.id = us.ingredient_id
         WHERE COALESCE(us.usable_quantity, 0) <= 0
-        ORDER BY im.category NULLS LAST, im.name;
+           OR COALESCE(us.usable_quantity, 0)
+                < COALESCE(im.min_stock_quantity, 0)
+        ORDER BY
+            CASE
+                WHEN COALESCE(us.usable_quantity, 0) <= 0 THEN 0
+                ELSE 1
+            END,
+            im.category NULLS LAST,
+            im.name;
         """,
-        "재고 부족 재료를 불러오는 중 오류가 발생했습니다.",
+        "발주 검토 재료를 불러오는 중 오류가 발생했습니다.",
     )
 
 
@@ -327,7 +352,7 @@ with metric_row2[0]:
     st.metric(
         "재고 부족 재료 수",
         f"{shortage_count}개",
-        help="재료 마스터 중 사용 가능한 재고 합계가 0인 재료 수입니다.",
+        help="사용 가능한 재고가 없거나 재료별 최소 재고 기준보다 적은 재료 수입니다.",
     )
 with metric_row2[1]:
     st.metric(expense_metric_label, f"{expense_amount:,.0f}원")
@@ -352,8 +377,8 @@ if expiring_count > 0:
 if shortage_count > 0:
     has_management_issue = True
     st.warning(
-        f"사용 가능한 재고가 없는 재료가 {shortage_count}개 있습니다. "
-        "예정 세션과 구매 필요 여부를 확인해 주세요."
+        f"발주 필요 또는 검토 상태인 재료가 {shortage_count}개 있습니다. "
+        "최소 재고 기준과 구매 필요 여부를 확인해 주세요."
     )
 if not has_management_issue:
     st.success("현재 즉시 확인이 필요한 만료, 임박 또는 품절 재고가 없습니다.")
@@ -390,17 +415,21 @@ else:
     )
 
 st.divider()
-section_title("재고 부족 재료")
+section_title("발주 검토 재료")
 
 if shortage_ingredients_df.empty:
-    st.success("모든 재료에 사용 가능한 재고가 있습니다.")
+    st.success("모든 재료가 설정된 최소 재고 기준을 충족합니다.")
 else:
     shortage_display_df = shortage_ingredients_df.rename(
         columns={
             "ingredient_name": "재료명",
-            "usable_quantity": "사용 가능 재고",
+            "usable_quantity": "현재 사용 가능 재고",
             "unit": "단위",
             "category": "분류",
+            "min_stock_quantity": "최소 재고 기준",
+            "reorder_quantity": "권장 발주 수량",
+            "threshold_shortage_quantity": "부족 기준 수량",
+            "reorder_status": "발주 상태",
         }
     )
     st.dataframe(
@@ -408,7 +437,10 @@ else:
         use_container_width=True,
         hide_index=True,
         column_config={
-            "사용 가능 재고": st.column_config.NumberColumn(format="%.2f"),
+            "현재 사용 가능 재고": st.column_config.NumberColumn(format="%.2f"),
+            "최소 재고 기준": st.column_config.NumberColumn(format="%.2f"),
+            "권장 발주 수량": st.column_config.NumberColumn(format="%.2f"),
+            "부족 기준 수량": st.column_config.NumberColumn(format="%.2f"),
         },
     )
 
