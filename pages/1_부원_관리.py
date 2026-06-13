@@ -3,12 +3,12 @@ from sqlalchemy import text
 
 from db_utils import get_connection, run_query
 from ui_style import (
-    apply_custom_style,
+    apply_global_style,
     danger_notice,
-    page_header,
+    render_page_header,
     render_grouped_sidebar_nav,
     render_top_nav,
-    section_title,
+    render_section_header,
 )
 
 st.set_page_config(
@@ -17,11 +17,11 @@ st.set_page_config(
     layout="wide"
 )
 
-apply_custom_style()
+apply_global_style()
 render_grouped_sidebar_nav(active_page="Members")
 render_top_nav("Members")
 
-page_header(
+render_page_header(
     "부원 정보 관리",
     "ATTEA 부원 정보와 제과·제빵 숙련도를 조회하고 관리합니다."
 )
@@ -124,7 +124,7 @@ if st.session_state.pop("reset_member_delete_confirmation", False):
     st.session_state["confirm_member_delete"] = False
 
 
-section_title("신규 부원 등록")
+render_section_header("신규 부원 등록")
 
 with st.expander("부원 추가하기", expanded=False):
     with st.form("add_member_form", clear_on_submit=True):
@@ -191,7 +191,7 @@ raw_df = load_members()
 if raw_df.empty:
     st.info("조회된 데이터가 없습니다.")
 else:
-    section_title("부원 삭제")
+    render_section_header("부원 삭제")
 
     with st.expander("부원 삭제하기", expanded=False):
         label_map = {}
@@ -235,7 +235,7 @@ else:
         }
     )
 
-    section_title("부원 조회 조건")
+    render_section_header("부원 조회 조건")
 
     filter_col1, filter_col2, filter_col3 = st.columns(3)
 
@@ -302,7 +302,7 @@ else:
 
     st.divider()
 
-    section_title("조회 결과 요약")
+    render_section_header("조회 결과 요약")
 
     metric_col1, metric_col2, metric_col3 = st.columns(3)
 
@@ -323,7 +323,7 @@ else:
 
     st.divider()
 
-    section_title("부원 목록")
+    render_section_header("부원 목록")
 
     if filtered_df.empty:
         st.info("조회된 데이터가 없습니다.")
