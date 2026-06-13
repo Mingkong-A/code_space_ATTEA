@@ -18,11 +18,86 @@ STATUS_LABELS = {
     "completed": "완료",
     "cancelled": "취소",
 }
+TRANSACTION_TYPE_LABELS = {
+    "income": "수입",
+    "expense": "지출",
+    "수입": "수입",
+    "지출": "지출",
+}
+TRANSACTION_DATE_COLUMNS = (
+    "created_at",
+    "transaction_date",
+    "date",
+    "occurred_at",
+)
 
 hero_header(
     "ATTEA",
-    "베이킹 동아리 운영에 필요한 부원, 재고, 레시피와 세션 정보를 한곳에서 관리합니다.",
+    "베이킹 동아리의 재고, 지출, 세션 현황을 한눈에 확인하는 운영 대시보드입니다.",
 )
+
+
+def get_scalar(df, column, default=0):
+    if df.empty or column not in df.columns or pd.isna(df.loc[0, column]):
+        return default
+    return df.loc[0, column]
+
+
+def get_inventory_metrics():
+    return run_query(
+        """
+        WITH usable_stock AS (
+            SELECT
+                sb.ingredient_id,
+                SUM(sb.current_quantity) AS usable_quantity,
+                SUM(
+                    sb.current_quantity * COALESCE(im.unit_price, 0)
+                ) AS stock_value
+            FROM stock_batches sb
+            JOIN ingredient_master im
+                ON sb.ingredient_id = im.id
+            WHERE sb.current_quantity > 0
+              AND sb.expiration_date >= CURRENT_DATE
+            GROUP BY sb.ingredient_id
+        )
+        SELECT
+            COALESCE((SELECT SUM(stock_value) FROM usable_stock), 0)
+                AS total_stock_value,
+            (
+                SELECT COUNT(*)
+                FROM stock_batches
+                WHERE current_quantity > 0
+                  AND expiration_date >= CURRENT_DATE
+                  AND expiration_date <= CURRENT_DATE + INTERVAL '7 days'
+            ) AS expiring_count,
+            (
+                SELECT COUNT(*)
+                FROM stock_batches
+                WHERE current_quantity > 0
+                  AND expiration_date < CURRENT_DATE
+            ) AS expired_count,
+            (
+                SELECT COUNT(*)
+                FROM ingredient_master im
+                LEFT JOIN usable_stock us
+                    ON im.id = us.ingredient_id
+                WHERE COALESCE(us.usable_quantity, 0) <= 0
+            ) AS shortage_count;
+        """,
+        "재고 운영 지표를 불러오는 중 오류가 발생했습니다.",
+    )
+
+
+def get_completed_session_count():
+    df = run_query(
+        """
+        SELECT COUNT(id) AS completed_count
+        FROM baking_sessions
+        WHERE status = 'completed';
+        """,
+        "완료 세션 수를 불러오는 중 오류가 발생했습니다.",
+    )
+    return int(get_scalar(df, "completed_count"))
 
 
 def get_member_count():
@@ -33,39 +108,7 @@ def get_member_count():
         """,
         "부원 현황을 불러오는 중 오류가 발생했습니다.",
     )
-    return 0 if df.empty else int(df.loc[0, "member_count"])
-
-
-def get_budget_summary():
-    df = run_query(
-        """
-        SELECT
-            COALESCE(SUM(CASE WHEN type IN ('income', '수입') THEN amount ELSE 0 END), 0) AS total_income,
-            COALESCE(SUM(CASE WHEN type IN ('expense', '지출') THEN amount ELSE 0 END), 0) AS total_expense
-        FROM transactions;
-        """,
-        "예산 현황을 불러오는 중 오류가 발생했습니다.",
-    )
-
-    if df.empty:
-        return 0, 0, 0
-
-    total_income = int(df.loc[0, "total_income"])
-    total_expense = int(df.loc[0, "total_expense"])
-    return total_income, total_expense, total_income - total_expense
-
-
-def get_expiring_stock_count():
-    df = run_query(
-        """
-        SELECT COUNT(id) AS expiring_count
-        FROM stock_batches
-        WHERE expiration_date BETWEEN CURRENT_DATE AND CURRENT_DATE + INTERVAL '7 days'
-          AND current_quantity > 0;
-        """,
-        "유통기한 임박 재고를 불러오는 중 오류가 발생했습니다.",
-    )
-    return 0 if df.empty else int(df.loc[0, "expiring_count"])
+    return int(get_scalar(df, "member_count"))
 
 
 def get_upcoming_session_count():
@@ -76,33 +119,109 @@ def get_upcoming_session_count():
         WHERE status = 'planned'
           AND session_date >= CURRENT_DATE;
         """,
-        "다가오는 세션 현황을 불러오는 중 오류가 발생했습니다.",
+        "예정 세션 수를 불러오는 중 오류가 발생했습니다.",
     )
-    return 0 if df.empty else int(df.loc[0, "upcoming_count"])
+    return int(get_scalar(df, "upcoming_count"))
 
 
-def get_planned_shortage_count():
+def get_budget_summary():
     df = run_query(
         """
-        WITH planned_requirements AS (
-            SELECT
-                ri.ingredient_id,
-                SUM(
-                    ri.required_quantity
-                    * (
-                        sr.target_quantity::numeric
-                        / NULLIF(r.base_unit_count, 0)
-                    )
-                ) AS required_quantity
-            FROM baking_sessions bs
-            JOIN session_recipes sr ON bs.id = sr.session_id
-            JOIN recipes r ON sr.recipe_id = r.id
-            JOIN recipe_ingredients ri ON r.id = ri.recipe_id
-            WHERE bs.status = 'planned'
-              AND bs.session_date >= CURRENT_DATE
-            GROUP BY ri.ingredient_id
-        ),
-        usable_stock AS (
+        SELECT
+            COALESCE(
+                SUM(CASE WHEN type IN ('income', '수입') THEN amount ELSE 0 END),
+                0
+            ) AS total_income,
+            COALESCE(
+                SUM(CASE WHEN type IN ('expense', '지출') THEN amount ELSE 0 END),
+                0
+            ) AS total_expense
+        FROM transactions;
+        """,
+        "전체 예산 현황을 불러오는 중 오류가 발생했습니다.",
+    )
+    total_income = float(get_scalar(df, "total_income"))
+    total_expense = float(get_scalar(df, "total_expense"))
+    return total_income, total_expense, total_income - total_expense
+
+
+def get_transaction_date_column():
+    candidates = ", ".join(
+        f"'{column_name}'" for column_name in TRANSACTION_DATE_COLUMNS
+    )
+    priority = " ".join(
+        f"WHEN '{column_name}' THEN {index}"
+        for index, column_name in enumerate(TRANSACTION_DATE_COLUMNS, start=1)
+    )
+    df = run_query(
+        f"""
+        SELECT column_name
+        FROM information_schema.columns
+        WHERE table_schema = 'public'
+          AND table_name = 'transactions'
+          AND column_name IN ({candidates})
+        ORDER BY CASE column_name {priority} ELSE 99 END
+        LIMIT 1;
+        """,
+        "거래 날짜 컬럼 정보를 확인하는 중 오류가 발생했습니다.",
+    )
+    if df.empty:
+        return None
+    return str(df.loc[0, "column_name"])
+
+
+def get_expense_summary(date_column):
+    if date_column:
+        df = run_query(
+            f"""
+            SELECT COALESCE(SUM(amount), 0) AS expense_amount
+            FROM transactions
+            WHERE type IN ('expense', '지출')
+              AND {date_column} >= DATE_TRUNC('month', CURRENT_DATE)
+              AND {date_column} < DATE_TRUNC('month', CURRENT_DATE)
+                  + INTERVAL '1 month';
+            """,
+            "이번 달 지출 금액을 불러오는 중 오류가 발생했습니다.",
+        )
+        return float(get_scalar(df, "expense_amount")), "이번 달 지출 금액"
+
+    df = run_query(
+        """
+        SELECT COALESCE(SUM(amount), 0) AS expense_amount
+        FROM transactions
+        WHERE type IN ('expense', '지출');
+        """,
+        "총 지출 금액을 불러오는 중 오류가 발생했습니다.",
+    )
+    return float(get_scalar(df, "expense_amount")), "총 지출 금액 (날짜 없음)"
+
+
+def get_expiring_stock():
+    return run_query(
+        """
+        SELECT
+            im.name AS ingredient_name,
+            sb.id AS stock_batch_id,
+            sb.expiration_date,
+            sb.current_quantity,
+            im.unit,
+            (sb.expiration_date - CURRENT_DATE) AS days_left
+        FROM stock_batches sb
+        JOIN ingredient_master im
+            ON sb.ingredient_id = im.id
+        WHERE sb.current_quantity > 0
+          AND sb.expiration_date >= CURRENT_DATE
+          AND sb.expiration_date <= CURRENT_DATE + INTERVAL '7 days'
+        ORDER BY sb.expiration_date ASC, sb.id ASC;
+        """,
+        "유통기한 임박 재고를 불러오는 중 오류가 발생했습니다.",
+    )
+
+
+def get_shortage_ingredients():
+    return run_query(
+        """
+        WITH usable_stock AS (
             SELECT
                 ingredient_id,
                 SUM(current_quantity) AS usable_quantity
@@ -111,109 +230,272 @@ def get_planned_shortage_count():
               AND expiration_date >= CURRENT_DATE
             GROUP BY ingredient_id
         )
-        SELECT COUNT(*) AS shortage_count
-        FROM planned_requirements pr
-        LEFT JOIN usable_stock us ON pr.ingredient_id = us.ingredient_id
-        WHERE COALESCE(us.usable_quantity, 0) < pr.required_quantity;
+        SELECT
+            im.name AS ingredient_name,
+            COALESCE(us.usable_quantity, 0) AS usable_quantity,
+            im.unit,
+            im.category
+        FROM ingredient_master im
+        LEFT JOIN usable_stock us
+            ON im.id = us.ingredient_id
+        WHERE COALESCE(us.usable_quantity, 0) <= 0
+        ORDER BY im.category NULLS LAST, im.name;
         """,
-        "예정 세션의 재료 부족 현황을 불러오는 중 오류가 발생했습니다.",
+        "재고 부족 재료를 불러오는 중 오류가 발생했습니다.",
     )
-    return 0 if df.empty else int(df.loc[0, "shortage_count"])
+
+
+def get_recent_expenses(date_column):
+    if date_column:
+        return run_query(
+            f"""
+            SELECT
+                type,
+                amount,
+                description,
+                {date_column} AS transaction_date
+            FROM transactions
+            WHERE type IN ('expense', '지출')
+            ORDER BY {date_column} DESC NULLS LAST, id DESC
+            LIMIT 10;
+            """,
+            "최근 지출 내역을 불러오는 중 오류가 발생했습니다.",
+        )
+
+    return run_query(
+        """
+        SELECT type, amount, description
+        FROM transactions
+        WHERE type IN ('expense', '지출')
+        ORDER BY id DESC
+        LIMIT 10;
+        """,
+        "최근 지출 내역을 불러오는 중 오류가 발생했습니다.",
+    )
 
 
 def get_recent_sessions():
     return run_query(
         """
-        SELECT session_date, title, status
+        SELECT title, session_date, status
         FROM baking_sessions
         ORDER BY session_date DESC, id DESC
-        LIMIT 5;
+        LIMIT 10;
         """,
         "최근 세션을 불러오는 중 오류가 발생했습니다.",
     )
 
 
+inventory_metrics_df = get_inventory_metrics()
+transaction_date_column = get_transaction_date_column()
+expense_amount, expense_metric_label = get_expense_summary(
+    transaction_date_column
+)
+completed_session_count = get_completed_session_count()
 member_count = get_member_count()
+upcoming_session_count = get_upcoming_session_count()
 total_income, total_expense, budget_balance = get_budget_summary()
-expiring_count = get_expiring_stock_count()
-upcoming_count = get_upcoming_session_count()
-shortage_count = get_planned_shortage_count()
+
+total_stock_value = float(
+    get_scalar(inventory_metrics_df, "total_stock_value")
+)
+expiring_count = int(get_scalar(inventory_metrics_df, "expiring_count"))
+expired_count = int(get_scalar(inventory_metrics_df, "expired_count"))
+shortage_count = int(get_scalar(inventory_metrics_df, "shortage_count"))
+
+expiring_stock_df = get_expiring_stock()
+shortage_ingredients_df = get_shortage_ingredients()
+recent_expenses_df = get_recent_expenses(transaction_date_column)
 recent_sessions_df = get_recent_sessions()
 
-section_title("운영 현황")
+section_title("핵심 운영 지표")
 
-metric_col1, metric_col2, metric_col3, metric_col4 = st.columns(4)
-
-with metric_col1:
-    st.metric("전체 부원", f"{member_count}명", help="등록된 전체 부원 수입니다.")
-with metric_col2:
-    st.metric("다가오는 세션", f"{upcoming_count}건", help="오늘 이후 예정 상태인 세션 수입니다.")
-with metric_col3:
+metric_row1 = st.columns(3)
+with metric_row1[0]:
     st.metric(
-        "유통기한 임박 재고",
-        f"{expiring_count}건",
-        help="7일 이내 유통기한이 도래하는 사용 가능한 재고 배치 수입니다.",
+        "총 재고 가치",
+        f"{total_stock_value:,.0f}원",
+        help="유통기한이 지나지 않고 현재 수량이 0보다 큰 재고의 기준 단가 합계입니다.",
     )
-with metric_col4:
+with metric_row1[1]:
+    st.metric("유통기한 임박 재고 수", f"{expiring_count}건")
+with metric_row1[2]:
+    st.metric("유통기한 지난 재고 수", f"{expired_count}건")
+
+metric_row2 = st.columns(3)
+with metric_row2[0]:
     st.metric(
-        "예정 세션 부족 재료",
+        "재고 부족 재료 수",
         f"{shortage_count}개",
-        help="다가오는 세션의 필요량보다 사용 가능 재고가 적은 재료 수입니다.",
+        help="재료 마스터 중 사용 가능한 재고 합계가 0인 재료 수입니다.",
     )
+with metric_row2[1]:
+    st.metric(expense_metric_label, f"{expense_amount:,.0f}원")
+with metric_row2[2]:
+    st.metric("완료된 세션 수", f"{completed_session_count}건")
 
-if expiring_count > 0:
-    st.warning(f"7일 이내 유통기한이 도래하는 재고 배치가 {expiring_count}건 있습니다.")
-if shortage_count > 0:
+section_title("이번 주 관리 포인트")
+
+has_management_issue = False
+if expired_count > 0:
+    has_management_issue = True
     st.error(
-        f"다가오는 세션에 필요한 재료 중 {shortage_count}개가 부족합니다. "
-        "세션 상세 화면에서 수량을 확인해 주세요."
+        f"유통기한이 지난 재고 배치가 {expired_count}건 있습니다. "
+        "사용하지 않도록 상태를 확인해 주세요."
     )
-if expiring_count == 0 and shortage_count == 0:
-    st.success("현재 확인이 필요한 유통기한 임박 재고나 예정 세션 부족 재료가 없습니다.")
+if expiring_count > 0:
+    has_management_issue = True
+    st.warning(
+        f"7일 이내 유통기한이 도래하는 재고가 {expiring_count}건 있습니다. "
+        "가능하면 먼저 사용할 수 있는지 확인해 주세요."
+    )
+if shortage_count > 0:
+    has_management_issue = True
+    st.warning(
+        f"사용 가능한 재고가 없는 재료가 {shortage_count}개 있습니다. "
+        "예정 세션과 구매 필요 여부를 확인해 주세요."
+    )
+if not has_management_issue:
+    st.success("현재 즉시 확인이 필요한 만료, 임박 또는 품절 재고가 없습니다.")
 
 st.divider()
-section_title("예산 현황")
+section_title("유통기한 임박 재고")
+
+if expiring_stock_df.empty:
+    st.info("7일 이내 유통기한이 도래하는 사용 가능 재고가 없습니다.")
+else:
+    expiring_display_df = expiring_stock_df.copy()
+    expiring_display_df["expiration_date"] = pd.to_datetime(
+        expiring_display_df["expiration_date"],
+        errors="coerce",
+    ).dt.strftime("%Y-%m-%d")
+    expiring_display_df = expiring_display_df.rename(
+        columns={
+            "ingredient_name": "재료명",
+            "stock_batch_id": "재고 배치 ID",
+            "expiration_date": "유통기한",
+            "current_quantity": "현재 수량",
+            "unit": "단위",
+            "days_left": "남은 일수",
+        }
+    )
+    st.dataframe(
+        expiring_display_df,
+        use_container_width=True,
+        hide_index=True,
+        column_config={
+            "현재 수량": st.column_config.NumberColumn(format="%.2f"),
+            "남은 일수": st.column_config.NumberColumn(format="%d일"),
+        },
+    )
+
+st.divider()
+section_title("재고 부족 재료")
+
+if shortage_ingredients_df.empty:
+    st.success("모든 재료에 사용 가능한 재고가 있습니다.")
+else:
+    shortage_display_df = shortage_ingredients_df.rename(
+        columns={
+            "ingredient_name": "재료명",
+            "usable_quantity": "사용 가능 재고",
+            "unit": "단위",
+            "category": "분류",
+        }
+    )
+    st.dataframe(
+        shortage_display_df,
+        use_container_width=True,
+        hide_index=True,
+        column_config={
+            "사용 가능 재고": st.column_config.NumberColumn(format="%.2f"),
+        },
+    )
+
+table_col1, table_col2 = st.columns(2)
+
+with table_col1:
+    section_title("최근 지출 내역")
+    if recent_expenses_df.empty:
+        st.info("등록된 지출 내역이 없습니다.")
+    else:
+        expense_display_df = recent_expenses_df.copy()
+        expense_display_df["type"] = expense_display_df["type"].map(
+            lambda value: TRANSACTION_TYPE_LABELS.get(value, value)
+        )
+        expense_display_df["amount"] = pd.to_numeric(
+            expense_display_df["amount"],
+            errors="coerce",
+        ).fillna(0).map(lambda value: f"{value:,.0f}원")
+
+        expense_columns = {
+            "type": "거래 유형",
+            "amount": "금액",
+            "description": "설명",
+        }
+        if "transaction_date" in expense_display_df.columns:
+            expense_display_df["transaction_date"] = pd.to_datetime(
+                expense_display_df["transaction_date"],
+                errors="coerce",
+            ).dt.strftime("%Y-%m-%d %H:%M")
+            expense_columns["transaction_date"] = "거래 일시"
+
+        expense_display_df = expense_display_df.rename(columns=expense_columns)
+        st.dataframe(
+            expense_display_df[list(expense_columns.values())],
+            use_container_width=True,
+            hide_index=True,
+        )
+        if transaction_date_column is None:
+            st.caption(
+                "transactions 테이블에 날짜 컬럼이 없어 최신 등록 순서와 "
+                "전체 지출 기준으로 표시합니다."
+            )
+
+with table_col2:
+    section_title("최근 세션")
+    if recent_sessions_df.empty:
+        st.info("등록된 베이킹 세션이 없습니다.")
+    else:
+        session_display_df = recent_sessions_df.copy()
+        session_display_df["session_date"] = pd.to_datetime(
+            session_display_df["session_date"],
+            errors="coerce",
+        ).dt.strftime("%Y-%m-%d")
+        session_display_df["status"] = session_display_df["status"].map(
+            lambda value: STATUS_LABELS.get(value, value)
+        )
+        session_display_df = session_display_df.rename(
+            columns={
+                "title": "세션명",
+                "session_date": "세션 날짜",
+                "status": "상태",
+            }
+        )
+        st.dataframe(
+            session_display_df,
+            use_container_width=True,
+            hide_index=True,
+        )
+
+st.divider()
+section_title("추가 운영 현황")
+
+operations_col1, operations_col2 = st.columns(2)
+with operations_col1:
+    st.metric("전체 부원", f"{member_count}명")
+with operations_col2:
+    st.metric("다가오는 세션", f"{upcoming_session_count}건")
 
 budget_col1, budget_col2, budget_col3 = st.columns(3)
 with budget_col1:
-    st.metric("총 수입", f"{total_income:,}원")
+    st.metric("총 수입", f"{total_income:,.0f}원")
 with budget_col2:
-    st.metric("총 지출", f"{total_expense:,}원")
+    st.metric("총 지출", f"{total_expense:,.0f}원")
 with budget_col3:
-    st.metric("현재 잔액", f"{budget_balance:,}원")
+    st.metric("현재 잔액", f"{budget_balance:,.0f}원")
 
 if budget_balance < 0:
     st.error("현재 예산 잔액이 음수입니다. 거래 내역을 확인해 주세요.")
 elif budget_balance == 0:
     st.info("현재 예산 잔액은 0원입니다.")
-
-st.divider()
-section_title("최근 세션")
-
-if recent_sessions_df.empty:
-    st.info("등록된 베이킹 세션이 없습니다.")
-else:
-    recent_sessions_df = recent_sessions_df.copy()
-    recent_sessions_df["session_date"] = pd.to_datetime(
-        recent_sessions_df["session_date"]
-    ).dt.strftime("%Y-%m-%d")
-    recent_sessions_df["status"] = recent_sessions_df["status"].map(
-        lambda status: STATUS_LABELS.get(status, status)
-    )
-    recent_sessions_df = recent_sessions_df.rename(
-        columns={
-            "session_date": "날짜",
-            "title": "세션명",
-            "status": "상태",
-        }
-    )
-    st.dataframe(
-        recent_sessions_df,
-        use_container_width=True,
-        hide_index=True,
-    )
-
-st.info(
-    "세션 완료 처리는 현재 세션 상태만 변경합니다. "
-    "재고 차감과 거래 내역 생성은 자동으로 수행되지 않습니다."
-)
