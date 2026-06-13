@@ -7,7 +7,7 @@ from session_detail.session_detail import (
     GEMINI_SUMMARY_MODEL,
     get_gemini_error_message,
 )
-from ui_style import apply_custom_style, page_header, render_grouped_sidebar_nav, render_top_nav, section_title
+from ui_style import apply_global_style, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
 
 
 st.set_page_config(
@@ -16,11 +16,11 @@ st.set_page_config(
     layout="wide",
 )
 
-apply_custom_style()
+apply_global_style()
 render_grouped_sidebar_nav(active_page="Inventory Analytics")
 render_top_nav("Inventory Analytics")
 
-page_header(
+render_page_header(
     "재고 사용 분석 및 발주 추천",
     "실제 차감 이력과 현재 사용 가능한 재고를 바탕으로 재료 사용 흐름과 발주 검토 항목을 확인합니다.",
 )
@@ -242,7 +242,7 @@ else:
         st.metric("발주 검토 필요 재료 수", f"{reorder_review_count}개")
 
     st.divider()
-    section_title("재료별 사용량 요약")
+    render_section_header("재료별 사용량 요약")
     usage_summary_df = inventory_df[
         inventory_df["usage_record_count"] > 0
     ].copy()
@@ -294,7 +294,7 @@ else:
         )
 
     st.divider()
-    section_title("최근 많이 사용한 재료 TOP 10")
+    render_section_header("최근 많이 사용한 재료 TOP 10")
     top_usage_df = inventory_df[
         inventory_df["recent_used_quantity"] > 0
     ].nlargest(10, "recent_used_quantity")
@@ -332,7 +332,7 @@ else:
         )
 
     st.divider()
-    section_title("발주 검토 재료")
+    render_section_header("발주 검토 재료")
     if reorder_df.empty:
         st.success("현재 기준으로 발주 검토가 필요한 재료가 없습니다.")
     else:
@@ -400,7 +400,7 @@ else:
         )
 
     st.divider()
-    section_title("최근 재료 사용 이력")
+    render_section_header("최근 재료 사용 이력")
     if usage_history_df.empty:
         st.info("표시할 재료 사용 이력이 없습니다.")
     else:
@@ -444,7 +444,7 @@ else:
         )
 
     st.divider()
-    section_title("Gemini 발주 우선순위 조언")
+    render_section_header("Gemini 발주 우선순위 조언")
     st.info(
         "버튼을 누를 때만 발주 검토 항목과 최근 사용량 요약을 Gemini에 전달합니다."
     )
