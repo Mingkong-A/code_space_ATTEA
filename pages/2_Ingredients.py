@@ -144,6 +144,83 @@ def add_stock_batch(ingredient_id, expiration_date, current_quantity):
         st.error("재고 배치 정보를 등록하는 중 오류가 발생했습니다. 입력값과 DB 연결 상태를 확인해 주세요.")
         return False
 
+def register_ingredient_purchase(
+    ingredient_id,
+    ingredient_name,
+    unit,
+    purchased_quantity,
+    expiration_date,
+    total_purchase_cost,
+    memo,
+):
+    stock_query = text("""
+        INSERT INTO stock_batches (
+            ingredient_id,
+            expiration_date,
+            current_quantity
+        )
+        VALUES (
+            :ingredient_id,
+            :expiration_date,
+            :current_quantity
+        );
+    """)
+    transaction_query = text("""
+        INSERT INTO transactions (
+            type,
+            amount,
+            description
+        )
+        VALUES (
+            'expense',
+            :amount,
+            :description
+        );
+    """)
+
+    description = (
+        f"재료 구매: {ingredient_name} / "
+        f"수량 {purchased_quantity:.2f}{unit} / "
+        f"유통기한 {expiration_date.isoformat()}"
+    )
+    if memo.strip():
+        description = f"{description} / 메모: {memo.strip()}"
+
+    try:
+        conn = get_connection()
+
+        with conn.session as session:
+            try:
+                session.execute(
+                    stock_query,
+                    {
+                        "ingredient_id": ingredient_id,
+                        "expiration_date": expiration_date,
+                        "current_quantity": purchased_quantity,
+                    },
+                )
+                session.execute(
+                    transaction_query,
+                    {
+                        "amount": total_purchase_cost,
+                        "description": description,
+                    },
+                )
+                session.commit()
+            except Exception:
+                session.rollback()
+                raise
+
+        return True
+
+    except Exception:
+        st.error(
+            "재료 구매 등록 중 오류가 발생했습니다. "
+            "재고와 지출 내역은 모두 저장되지 않았습니다."
+        )
+        return False
+
+
 def update_stock_batch(stock_id, expiration_date, current_quantity):
     query = text("""
         UPDATE stock_batches
@@ -197,6 +274,9 @@ def delete_stock_batch(stock_id):
         st.error("재고 배치 정보를 삭제하는 중 오류가 발생했습니다. DB 연결 상태를 확인해 주세요.")
         return False
 
+if "purchase_registration_success" in st.session_state:
+    st.success(st.session_state.pop("purchase_registration_success"))
+
 if "stock_add_success" in st.session_state:
     st.success(st.session_state["stock_add_success"])
     del st.session_state["stock_add_success"]
@@ -211,6 +291,115 @@ if "stock_delete_success" in st.session_state:
 
 ingredient_raw_df = load_ingredient_master()
 stock_raw_df = load_stock_batches()
+
+section_title("재료 구매 등록")
+st.info(
+    "새로 구매한 재료를 재고에 추가하고 동일한 금액을 지출 거래로 기록합니다."
+)
+
+if ingredient_raw_df.empty:
+    st.info("구매를 등록하려면 먼저 재료 마스터 데이터가 필요합니다.")
+else:
+    purchase_ingredient_label_map = {
+        row["id"]: f"{row['name']} ({row['unit']})"
+        for _, row in ingredient_raw_df.iterrows()
+    }
+    selected_purchase_ingredient_id = st.selectbox(
+        "구매 재료 선택",
+        options=list(purchase_ingredient_label_map.keys()),
+        format_func=lambda ingredient_id: (
+            purchase_ingredient_label_map[ingredient_id]
+        ),
+        key="purchase_ingredient_selectbox",
+    )
+    selected_purchase_ingredient = ingredient_raw_df[
+        ingredient_raw_df["id"] == selected_purchase_ingredient_id
+    ].iloc[0]
+
+    purchase_col1, purchase_col2 = st.columns(2)
+
+    with purchase_col1:
+        purchased_quantity = st.number_input(
+            f"구매 수량 ({selected_purchase_ingredient['unit']})",
+            min_value=0.01,
+            value=1.0,
+            step=1.0,
+            key="purchased_quantity",
+        )
+        purchase_expiration_date = st.date_input(
+            "구매 재료 유통기한",
+            value=date.today(),
+            key="purchase_expiration_date",
+        )
+
+    with purchase_col2:
+        purchase_cost_input_type = st.radio(
+            "구매 비용 입력 방식",
+            options=["단가 입력", "총 구매 비용 입력"],
+            horizontal=True,
+            key="purchase_cost_input_type",
+        )
+
+        if purchase_cost_input_type == "단가 입력":
+            default_unit_price = float(
+                selected_purchase_ingredient["unit_price"] or 0
+            )
+            purchase_unit_price = st.number_input(
+                "실제 구매 단가",
+                min_value=0.0,
+                value=default_unit_price,
+                step=100.0,
+                key="purchase_unit_price",
+            )
+            total_purchase_cost = (
+                float(purchased_quantity) * float(purchase_unit_price)
+            )
+        else:
+            total_purchase_cost = st.number_input(
+                "총 구매 비용",
+                min_value=0.0,
+                value=0.0,
+                step=1000.0,
+                key="total_purchase_cost",
+            )
+
+        purchase_memo = st.text_input(
+            "구매 메모 (선택)",
+            key="purchase_memo",
+        )
+
+    st.metric(
+        "기록될 총 구매 비용",
+        f"{float(total_purchase_cost):,.0f}원",
+    )
+
+    if st.button(
+        "재고 및 지출 내역 함께 등록",
+        type="primary",
+        key="register_ingredient_purchase",
+    ):
+        if purchased_quantity <= 0:
+            st.error("구매 수량은 0보다 커야 합니다.")
+        elif total_purchase_cost <= 0:
+            st.error("총 구매 비용은 0보다 커야 합니다.")
+        else:
+            is_success = register_ingredient_purchase(
+                ingredient_id=int(selected_purchase_ingredient_id),
+                ingredient_name=selected_purchase_ingredient["name"],
+                unit=selected_purchase_ingredient["unit"],
+                purchased_quantity=float(purchased_quantity),
+                expiration_date=purchase_expiration_date,
+                total_purchase_cost=float(total_purchase_cost),
+                memo=purchase_memo,
+            )
+
+            if is_success:
+                st.session_state["purchase_registration_success"] = (
+                    "재고 배치와 구매 지출 내역이 함께 등록되었습니다."
+                )
+                st.rerun()
+
+st.divider()
 
 section_title("재고 배치 등록 및 수정")
 
