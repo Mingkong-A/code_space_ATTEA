@@ -1,3 +1,5 @@
+from datetime import date
+
 import pandas as pd
 import streamlit as st
 from sqlalchemy import text
@@ -107,6 +109,211 @@ def register_income(amount, income_type, memo):
             "입력값과 데이터베이스 연결 상태를 확인해 주세요."
         )
         return False
+
+
+
+def save_monthly_budget(budget_year, budget_month, total_budget, memo):
+    query = text("""
+        INSERT INTO monthly_budgets (
+            budget_year,
+            budget_month,
+            total_budget,
+            memo
+        )
+        VALUES (
+            :budget_year,
+            :budget_month,
+            :total_budget,
+            :memo
+        )
+        ON CONFLICT (budget_year, budget_month)
+        DO UPDATE SET
+            total_budget = EXCLUDED.total_budget,
+            memo = EXCLUDED.memo;
+    """)
+
+    try:
+        connection = get_connection()
+        with connection.session as session:
+            try:
+                session.execute(
+                    query,
+                    {
+                        "budget_year": int(budget_year),
+                        "budget_month": int(budget_month),
+                        "total_budget": float(total_budget),
+                        "memo": memo.strip() or None,
+                    },
+                )
+                session.commit()
+            except Exception:
+                session.rollback()
+                raise
+        return True
+    except Exception:
+        st.error(
+            "월별 예산 목표를 저장하는 중 오류가 발생했습니다. "
+            "입력값과 데이터베이스 연결 상태를 확인해 주세요."
+        )
+        return False
+
+
+def load_monthly_budget(budget_year, budget_month):
+    return run_query(
+        f"""
+        SELECT
+            budget_year,
+            budget_month,
+            total_budget,
+            memo
+        FROM monthly_budgets
+        WHERE budget_year = {int(budget_year)}
+          AND budget_month = {int(budget_month)}
+        LIMIT 1;
+        """,
+        "선택한 월의 예산 목표를 불러오는 중 오류가 발생했습니다.",
+    )
+
+
+def load_selected_month_financials(budget_year, budget_month, date_column):
+    if not date_column:
+        return pd.DataFrame(
+            [
+                {
+                    "monthly_income": 0.0,
+                    "monthly_expense": 0.0,
+                    "monthly_loss": 0.0,
+                }
+            ]
+        )
+
+    start_date = f"MAKE_DATE({int(budget_year)}, {int(budget_month)}, 1)"
+    return run_query(
+        f"""
+        SELECT
+            COALESCE(
+                SUM(
+                    CASE
+                        WHEN type IN ('income', '수입')
+                        THEN amount
+                        ELSE 0
+                    END
+                ),
+                0
+            ) AS monthly_income,
+            COALESCE(
+                SUM(
+                    CASE
+                        WHEN type IN ('expense', '지출')
+                         AND COALESCE(description, '')
+                            NOT ILIKE '%재고 폐기%'
+                        THEN amount
+                        ELSE 0
+                    END
+                ),
+                0
+            ) AS monthly_expense,
+            COALESCE(
+                SUM(
+                    CASE
+                        WHEN type IN ('loss', '손실')
+                          OR (
+                            type IN ('expense', '지출')
+                            AND COALESCE(description, '')
+                                ILIKE '%재고 폐기%'
+                          )
+                        THEN amount
+                        ELSE 0
+                    END
+                ),
+                0
+            ) AS monthly_loss
+        FROM transactions
+        WHERE "{date_column}" >= {start_date}
+          AND "{date_column}" < {start_date} + INTERVAL '1 month';
+        """,
+        "선택한 월의 수입과 지출을 불러오는 중 오류가 발생했습니다.",
+    )
+
+
+def load_monthly_budget_comparison(date_column):
+    if not date_column:
+        return run_query(
+            """
+            SELECT
+                budget_year,
+                budget_month,
+                total_budget,
+                0::FLOAT8 AS actual_spending
+            FROM monthly_budgets
+            ORDER BY budget_year DESC, budget_month DESC;
+            """,
+            "월별 예산 비교 자료를 불러오는 중 오류가 발생했습니다.",
+        )
+
+    return run_query(
+        f"""
+        WITH monthly_transactions AS (
+            SELECT
+                EXTRACT(YEAR FROM "{date_column}")::INT AS budget_year,
+                EXTRACT(MONTH FROM "{date_column}")::INT AS budget_month,
+                COALESCE(
+                    SUM(
+                        CASE
+                            WHEN type IN ('expense', '지출')
+                             AND COALESCE(description, '')
+                                NOT ILIKE '%재고 폐기%'
+                            THEN amount
+                            ELSE 0
+                        END
+                    ),
+                    0
+                ) AS expense_amount,
+                COALESCE(
+                    SUM(
+                        CASE
+                            WHEN type IN ('loss', '손실')
+                              OR (
+                                type IN ('expense', '지출')
+                                AND COALESCE(description, '')
+                                    ILIKE '%재고 폐기%'
+                              )
+                            THEN amount
+                            ELSE 0
+                        END
+                    ),
+                    0
+                ) AS loss_amount
+            FROM transactions
+            WHERE "{date_column}" IS NOT NULL
+            GROUP BY
+                EXTRACT(YEAR FROM "{date_column}"),
+                EXTRACT(MONTH FROM "{date_column}")
+        )
+        SELECT
+            b.budget_year,
+            b.budget_month,
+            b.total_budget,
+            COALESCE(t.expense_amount, 0)
+                + COALESCE(t.loss_amount, 0) AS actual_spending
+        FROM monthly_budgets AS b
+        LEFT JOIN monthly_transactions AS t
+          ON t.budget_year = b.budget_year
+         AND t.budget_month = b.budget_month
+        ORDER BY b.budget_year DESC, b.budget_month DESC;
+        """,
+        "월별 예산 비교 자료를 불러오는 중 오류가 발생했습니다.",
+    )
+
+
+def get_monthly_budget_status(total_budget, usage_rate):
+    if float(total_budget or 0) <= 0:
+        return "예산 미설정"
+    if usage_rate < 70:
+        return "예산 여유"
+    if usage_rate < 100:
+        return "예산 주의"
+    return "예산 초과"
 
 
 def load_budget_metrics(date_column):
@@ -362,6 +569,8 @@ def format_money(value):
 
 if "income_registration_success" in st.session_state:
     st.success(st.session_state.pop("income_registration_success"))
+if "monthly_budget_success" in st.session_state:
+    st.success(st.session_state.pop("monthly_budget_success"))
 
 section_title("수입 등록")
 st.info(
@@ -405,13 +614,104 @@ with st.form("income_registration_form", clear_on_submit=True):
             )
             st.rerun()
 
+
 date_column = get_transaction_date_column()
+today = date.today()
+
+st.divider()
+section_title("월별 예산 목표 관리")
+st.info(
+    "연도와 월별 예산 목표를 저장합니다. 같은 연도와 월을 다시 저장하면 "
+    "기존 목표 금액과 메모가 갱신됩니다."
+)
+
+budget_selector_columns = st.columns(2)
+with budget_selector_columns[0]:
+    selected_budget_year = st.number_input(
+        "예산 연도",
+        min_value=2000,
+        max_value=2100,
+        value=today.year,
+        step=1,
+        key="monthly_budget_year",
+    )
+with budget_selector_columns[1]:
+    selected_budget_month = st.selectbox(
+        "예산 월",
+        options=list(range(1, 13)),
+        index=today.month - 1,
+        format_func=lambda value: f"{value}월",
+        key="monthly_budget_month",
+    )
+
+selected_budget_df = load_monthly_budget(
+    selected_budget_year,
+    selected_budget_month,
+)
+existing_budget = float(
+    get_scalar(selected_budget_df, "total_budget", 0)
+)
+existing_budget_memo = str(
+    get_scalar(selected_budget_df, "memo", "") or ""
+)
+
+with st.form(
+    f"monthly_budget_form_{int(selected_budget_year)}_"
+    f"{int(selected_budget_month)}"
+):
+    total_budget_input = st.number_input(
+        "월 예산 목표",
+        min_value=0.0,
+        value=existing_budget,
+        step=10000.0,
+        key=(
+            f"monthly_budget_amount_{int(selected_budget_year)}_"
+            f"{int(selected_budget_month)}"
+        ),
+        help="0원보다 큰 예산 목표를 입력해 주세요.",
+    )
+    budget_memo_input = st.text_input(
+        "예산 메모",
+        value=existing_budget_memo,
+        key=(
+            f"monthly_budget_memo_{int(selected_budget_year)}_"
+            f"{int(selected_budget_month)}"
+        ),
+        placeholder="예: 6월 정기 활동 운영 예산",
+    )
+    submitted_monthly_budget = st.form_submit_button(
+        "월별 예산 목표 저장",
+        type="primary",
+    )
+
+    if submitted_monthly_budget:
+        if total_budget_input <= 0:
+            st.error("월 예산 목표는 0원보다 커야 합니다.")
+        elif save_monthly_budget(
+            selected_budget_year,
+            selected_budget_month,
+            total_budget_input,
+            budget_memo_input,
+        ):
+            st.session_state["monthly_budget_success"] = (
+                f"{int(selected_budget_year)}년 "
+                f"{int(selected_budget_month)}월 예산 목표 "
+                f"{total_budget_input:,.0f}원이 저장되었습니다."
+            )
+            st.rerun()
+
 metrics_df = load_budget_metrics(date_column)
 recent_transactions_df = load_recent_transactions(date_column)
 income_history_df = load_income_history(date_column)
 monthly_financial_df = load_monthly_financial_summary(date_column)
 type_summary_df = load_type_summary()
 major_expenses_df = load_major_expenses(date_column)
+selected_month_financials_df = load_selected_month_financials(
+    selected_budget_year,
+    selected_budget_month,
+    date_column,
+)
+monthly_budget_comparison_df = load_monthly_budget_comparison(date_column)
 
 total_income = float(get_scalar(metrics_df, "total_income"))
 total_expense = float(get_scalar(metrics_df, "total_expense"))
@@ -419,6 +719,184 @@ total_loss = float(get_scalar(metrics_df, "total_loss"))
 purchase_expense = float(get_scalar(metrics_df, "purchase_expense"))
 month_outflow = float(get_scalar(metrics_df, "month_outflow"))
 current_balance = total_income - total_expense - total_loss
+
+
+selected_monthly_budget = float(
+    get_scalar(selected_budget_df, "total_budget", 0)
+)
+selected_monthly_income = float(
+    get_scalar(selected_month_financials_df, "monthly_income", 0)
+)
+selected_monthly_expense = float(
+    get_scalar(selected_month_financials_df, "monthly_expense", 0)
+)
+selected_monthly_loss = float(
+    get_scalar(selected_month_financials_df, "monthly_loss", 0)
+)
+selected_monthly_outflow = (
+    selected_monthly_expense + selected_monthly_loss
+)
+selected_remaining_budget = (
+    selected_monthly_budget - selected_monthly_outflow
+)
+selected_usage_rate = (
+    selected_monthly_outflow / selected_monthly_budget * 100
+    if selected_monthly_budget > 0
+    else 0.0
+)
+selected_budget_status = get_monthly_budget_status(
+    selected_monthly_budget,
+    selected_usage_rate,
+)
+
+st.divider()
+section_title("월별 예산 사용 현황")
+st.caption(
+    f"{int(selected_budget_year)}년 {int(selected_budget_month)}월 기준 · "
+    f"해당 월 수입 {format_money(selected_monthly_income)} · "
+    "재고 폐기로 기록된 expense는 손실에만 포함합니다."
+)
+
+monthly_status_columns = st.columns(4)
+with monthly_status_columns[0]:
+    st.metric(
+        "월 예산 목표",
+        format_money(selected_monthly_budget),
+    )
+with monthly_status_columns[1]:
+    st.metric(
+        "해당 월 지출",
+        format_money(selected_monthly_outflow),
+        help=(
+            f"일반 지출 {format_money(selected_monthly_expense)} + "
+            f"손실·폐기 {format_money(selected_monthly_loss)}"
+        ),
+    )
+with monthly_status_columns[2]:
+    st.metric(
+        "남은 예산",
+        format_money(selected_remaining_budget),
+    )
+with monthly_status_columns[3]:
+    st.metric("예산 사용률", f"{selected_usage_rate:,.1f}%")
+
+if selected_budget_status == "예산 초과":
+    st.error(
+        f"예산 초과: 월 예산보다 "
+        f"{abs(selected_remaining_budget):,.0f}원을 더 사용했습니다."
+    )
+elif selected_budget_status == "예산 주의":
+    st.warning(
+        f"예산 주의: 현재 예산 사용률은 {selected_usage_rate:,.1f}%입니다."
+    )
+elif selected_budget_status == "예산 여유":
+    st.success(
+        f"예산 여유: 현재 예산 사용률은 {selected_usage_rate:,.1f}%입니다."
+    )
+else:
+    st.info("선택한 월의 예산 목표를 먼저 등록해 주세요.")
+
+selected_budget_chart_df = pd.DataFrame(
+    {
+        "구분": ["예산 목표", "실제 지출"],
+        "금액": [selected_monthly_budget, selected_monthly_outflow],
+    }
+).set_index("구분")
+st.bar_chart(selected_budget_chart_df)
+
+section_title("월별 예산 비교")
+if monthly_budget_comparison_df.empty:
+    st.info("등록된 월별 예산 목표가 없습니다.")
+else:
+    budget_comparison_display_df = monthly_budget_comparison_df.copy()
+    for column in ("total_budget", "actual_spending"):
+        budget_comparison_display_df[column] = pd.to_numeric(
+            budget_comparison_display_df[column],
+            errors="coerce",
+        ).fillna(0)
+
+    budget_comparison_display_df["remaining_budget"] = (
+        budget_comparison_display_df["total_budget"]
+        - budget_comparison_display_df["actual_spending"]
+    )
+    budget_comparison_display_df["usage_rate"] = (
+        budget_comparison_display_df.apply(
+            lambda row: (
+                row["actual_spending"] / row["total_budget"] * 100
+                if row["total_budget"] > 0
+                else 0.0
+            ),
+            axis=1,
+        )
+    )
+    budget_comparison_display_df["status"] = (
+        budget_comparison_display_df.apply(
+            lambda row: get_monthly_budget_status(
+                row["total_budget"],
+                row["usage_rate"],
+            ),
+            axis=1,
+        )
+    )
+
+    budget_comparison_chart_df = (
+        budget_comparison_display_df.assign(
+            월=lambda df: (
+                df["budget_year"].astype(int).astype(str)
+                + "-"
+                + df["budget_month"].astype(int).astype(str).str.zfill(2)
+            )
+        )
+        .sort_values(["budget_year", "budget_month"])
+        .set_index("월")[["total_budget", "actual_spending"]]
+        .rename(
+            columns={
+                "total_budget": "예산 목표",
+                "actual_spending": "실제 지출",
+            }
+        )
+    )
+    st.bar_chart(budget_comparison_chart_df)
+
+    for column in (
+        "total_budget",
+        "actual_spending",
+        "remaining_budget",
+    ):
+        budget_comparison_display_df[column] = (
+            budget_comparison_display_df[column].map(format_money)
+        )
+    budget_comparison_display_df["usage_rate"] = (
+        budget_comparison_display_df["usage_rate"].map(
+            lambda value: f"{value:,.1f}%"
+        )
+    )
+    budget_comparison_display_df = budget_comparison_display_df.rename(
+        columns={
+            "budget_year": "연도",
+            "budget_month": "월",
+            "total_budget": "예산 목표",
+            "actual_spending": "실제 지출",
+            "remaining_budget": "남은 예산",
+            "usage_rate": "사용률",
+            "status": "상태",
+        }
+    )
+    st.dataframe(
+        budget_comparison_display_df[
+            [
+                "연도",
+                "월",
+                "예산 목표",
+                "실제 지출",
+                "남은 예산",
+                "사용률",
+                "상태",
+            ]
+        ],
+        use_container_width=True,
+        hide_index=True,
+    )
 
 st.divider()
 section_title("예산 잔액 현황")
