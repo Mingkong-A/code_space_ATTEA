@@ -621,24 +621,29 @@ def apply_custom_style():
 
 def render_top_nav(active_page):
     nav_items = [
-        ("Dashboard", "/"),
-        ("Members", "/Members"),
-        ("Ingredients", "/Ingredients"),
-        ("Recipes", "/Recipes"),
-        ("Sessions", "/Sessions"),
-        ("Budget", "/Budget"),
-        ("Member Analytics", "/Member_Analytics"),
-        ("Inventory Analytics", "/Inventory_Analytics"),
-        ("Monthly Report", "/Monthly_Report"),
-        ("Action Center", "/Action_Center"),
-        ("Export Center", "/Export_Center"),
-        ("Recipe Cost", "/Recipe_Cost_Analysis"),
+        ("Dashboard", "대시보드", "/"),
+        ("Members", "부원 관리", "/부원_관리"),
+        ("Ingredients", "재료·재고 관리", "/재료_및_재고_관리"),
+        ("Recipes", "레시피 관리", "/레시피_관리"),
+        ("Sessions", "세션 관리", "/세션_관리"),
+        ("Budget", "예산·지출 분석", "/예산_및_지출_분석"),
+        ("Member Analytics", "부원 활동 분석", "/부원_활동_분석"),
+        ("Inventory Analytics", "재고 사용 분석", "/재고_사용_분석"),
+        ("Monthly Report", "월간 운영 리포트", "/월간_운영_리포트"),
+        ("Action Center", "운영 알림 센터", "/운영_알림_센터"),
+        ("Export Center", "데이터 내보내기", "/데이터_내보내기"),
+        ("Recipe Cost Analysis", "레시피 원가 분석", "/레시피_원가_분석"),
+        ("Global Search", "통합 검색", "/통합_검색"),
     ]
 
     nav_links = []
-    for label, url in nav_items:
-        active_class = " is-active" if label == active_page else ""
-        aria_current = ' aria-current="page"' if label == active_page else ""
+    for active_key, label, url in nav_items:
+        active_class = " is-active" if active_key == active_page else ""
+        aria_current = (
+            ' aria-current="page"'
+            if active_key == active_page
+            else ""
+        )
         nav_links.append(
             f'<a class="asbo-nav-link{active_class}" href="{url}" '
             f'target="_self"{aria_current}>{escape(label)}</a>'
