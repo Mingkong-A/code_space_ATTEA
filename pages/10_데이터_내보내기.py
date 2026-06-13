@@ -4,7 +4,7 @@ import pandas as pd
 import streamlit as st
 
 from db_utils import run_query
-from ui_style import apply_custom_style, page_header, render_grouped_sidebar_nav, render_top_nav, section_title
+from ui_style import apply_global_style, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
 
 
 st.set_page_config(
@@ -13,11 +13,11 @@ st.set_page_config(
     layout="wide",
 )
 
-apply_custom_style()
+apply_global_style()
 render_grouped_sidebar_nav(active_page="Export Center")
 render_top_nav("Export Center")
 
-page_header(
+render_page_header(
     "데이터 내보내기 / 백업 센터",
     "ASBO의 주요 운영 데이터를 조회하고 Excel에서 바로 열 수 있는 CSV 형식으로 내려받습니다.",
 )
@@ -353,7 +353,7 @@ def render_export_section(
     key,
     column_labels=None,
 ):
-    section_title(title)
+    render_section_header(title)
     st.caption(description)
 
     display_df = dataframe.copy()
@@ -404,7 +404,7 @@ if not session_bounds_df.empty:
         default_session_end,
     )
 
-section_title("내보내기 필터")
+render_section_header("내보내기 필터")
 session_filter_col1, session_filter_col2 = st.columns(2)
 with session_filter_col1:
     session_start_date = st.date_input(
@@ -527,7 +527,7 @@ datasets = [
 ]
 
 st.divider()
-section_title("내보내기 요약")
+render_section_header("내보내기 요약")
 summary_df = pd.DataFrame(
     [
         {
