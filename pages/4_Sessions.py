@@ -82,8 +82,152 @@ def add_session(session_date, title, status, memo):
         return False
 
 
+def load_session_copy_recipes(session_id):
+    session_id = int(session_id)
+    return run_query(
+        f"""
+        SELECT
+            r.name AS recipe_name,
+            sr.target_quantity,
+            r.unit_type
+        FROM session_recipes sr
+        JOIN recipes r
+            ON sr.recipe_id = r.id
+        WHERE sr.session_id = {session_id}
+        ORDER BY r.name;
+        """,
+        "복사할 세션의 레시피를 불러오는 중 오류가 발생했습니다.",
+    )
+
+
+def load_session_copy_members(session_id):
+    session_id = int(session_id)
+    return run_query(
+        f"""
+        SELECT
+            m.name AS member_name,
+            sm.role AS session_role
+        FROM session_members sm
+        JOIN members m
+            ON sm.member_id = m.id
+        WHERE sm.session_id = {session_id}
+        ORDER BY m.name;
+        """,
+        "복사할 세션의 참여 부원을 불러오는 중 오류가 발생했습니다.",
+    )
+
+
+def copy_baking_session(
+    source_session_id,
+    new_session_date,
+    new_title,
+    new_memo,
+    copy_recipes,
+    copy_members,
+    copy_member_roles,
+):
+    session_query = text("""
+        INSERT INTO baking_sessions (
+            session_date,
+            title,
+            status,
+            memo
+        )
+        VALUES (
+            :session_date,
+            :title,
+            'planned',
+            :memo
+        )
+        RETURNING id;
+    """)
+    recipe_query = text("""
+        INSERT INTO session_recipes (
+            session_id,
+            recipe_id,
+            target_quantity
+        )
+        SELECT
+            :new_session_id,
+            recipe_id,
+            target_quantity
+        FROM session_recipes
+        WHERE session_id = :source_session_id;
+    """)
+    member_query = text("""
+        INSERT INTO session_members (
+            session_id,
+            member_id,
+            role
+        )
+        SELECT
+            :new_session_id,
+            member_id,
+            CASE
+                WHEN :copy_member_roles THEN role
+                ELSE NULL
+            END
+        FROM session_members
+        WHERE session_id = :source_session_id;
+    """)
+
+    try:
+        conn = get_connection()
+        with conn.session as session:
+            try:
+                new_session_id = session.execute(
+                    session_query,
+                    {
+                        "session_date": new_session_date,
+                        "title": new_title,
+                        "memo": new_memo,
+                    },
+                ).scalar_one()
+
+                parameters = {
+                    "new_session_id": int(new_session_id),
+                    "source_session_id": int(source_session_id),
+                }
+                if copy_recipes:
+                    session.execute(recipe_query, parameters)
+                if copy_members:
+                    session.execute(
+                        member_query,
+                        {
+                            **parameters,
+                            "copy_member_roles": bool(copy_member_roles),
+                        },
+                    )
+
+                session.commit()
+            except Exception:
+                session.rollback()
+                raise
+
+        return True, int(new_session_id)
+
+    except Exception:
+        st.error(
+            "기존 세션을 복사하는 중 오류가 발생했습니다. "
+            "새 세션과 참여 부원, 레시피는 모두 저장되지 않았습니다."
+        )
+        return False, None
+
+
 if "session_add_success" in st.session_state:
     st.success(st.session_state.pop("session_add_success"))
+
+if "session_copy_success" in st.session_state:
+    copy_success = st.session_state.pop("session_copy_success")
+    st.success(
+        f"'{copy_success['title']}' 세션이 예정 상태로 복사되었습니다."
+    )
+    if st.button(
+        "복사한 세션 상세 열기",
+        key=f"open_copied_session_{copy_success['id']}",
+    ):
+        st.session_state["selected_session_id"] = int(copy_success["id"])
+        st.rerun()
 
 selected_session_id = st.session_state.get("selected_session_id")
 
@@ -135,6 +279,168 @@ else:
 
     st.divider()
     sessions_df = load_sessions()
+
+    section_title("기존 세션 복사")
+    st.info(
+        "선택한 세션의 레시피와 참여 부원만 새 세션에 복사합니다. "
+        "새 세션은 항상 예정 상태로 생성되며 재고 차감 이력과 완료 정보는 복사하지 않습니다."
+    )
+
+    if sessions_df.empty:
+        st.info("복사할 수 있는 기존 세션이 없습니다.")
+    else:
+        copy_session_label_map = {
+            int(row["id"]): (
+                f"{row['title']} ({row['session_date']} / "
+                f"{STATUS_LABELS.get(row['status'], row['status'])})"
+            )
+            for _, row in sessions_df.iterrows()
+        }
+        source_session_id = st.selectbox(
+            "복사할 기존 세션 선택",
+            options=list(copy_session_label_map.keys()),
+            format_func=lambda session_id: copy_session_label_map[session_id],
+            key="copy_source_session",
+        )
+        source_session = sessions_df[
+            sessions_df["id"] == source_session_id
+        ].iloc[0]
+        source_recipes_df = load_session_copy_recipes(source_session_id)
+        source_members_df = load_session_copy_members(source_session_id)
+
+        preview_col1, preview_col2, preview_col3 = st.columns(3)
+        with preview_col1:
+            st.metric("원본 세션명", source_session["title"])
+        with preview_col2:
+            st.metric("원본 날짜", str(source_session["session_date"]))
+        with preview_col3:
+            st.metric(
+                "원본 상태",
+                STATUS_LABELS.get(
+                    source_session["status"],
+                    source_session["status"],
+                ),
+            )
+
+        recipe_preview_col, member_preview_col = st.columns(2)
+        with recipe_preview_col:
+            st.write("선택된 레시피")
+            if source_recipes_df.empty:
+                st.info("원본 세션에 선택된 레시피가 없습니다.")
+            else:
+                recipe_preview_df = source_recipes_df.rename(
+                    columns={
+                        "recipe_name": "레시피명",
+                        "target_quantity": "목표 수량",
+                        "unit_type": "단위",
+                    }
+                )
+                st.dataframe(
+                    recipe_preview_df,
+                    use_container_width=True,
+                    hide_index=True,
+                )
+
+        with member_preview_col:
+            st.write("참여 부원")
+            if source_members_df.empty:
+                st.info("원본 세션에 참여 부원이 없습니다.")
+            else:
+                member_preview_df = source_members_df.copy()
+                member_preview_df["session_role"] = member_preview_df[
+                    "session_role"
+                ].map(
+                    lambda role: {
+                        "participant": "참여자",
+                        "leader": "리더",
+                        "assistant": "보조",
+                    }.get(role, role or "역할 미지정")
+                )
+                member_preview_df = member_preview_df.rename(
+                    columns={
+                        "member_name": "부원명",
+                        "session_role": "담당 역할",
+                    }
+                )
+                st.dataframe(
+                    member_preview_df,
+                    use_container_width=True,
+                    hide_index=True,
+                )
+
+        default_copy_title = f"{source_session['title']} 복사본"
+        original_memo = source_session.get("memo")
+        default_copy_memo = (
+            ""
+            if pd.isna(original_memo)
+            else str(original_memo)
+        )
+
+        with st.form(
+            f"copy_baking_session_form_{source_session_id}"
+        ):
+            copy_form_col1, copy_form_col2 = st.columns(2)
+            with copy_form_col1:
+                copied_session_title = st.text_input(
+                    "새 세션명",
+                    value=default_copy_title,
+                )
+                copied_session_date = st.date_input(
+                    "새 세션 날짜",
+                    value=date.today(),
+                )
+            with copy_form_col2:
+                copied_session_memo = st.text_area(
+                    "새 메모",
+                    value=default_copy_memo,
+                )
+
+            option_col1, option_col2, option_col3 = st.columns(3)
+            with option_col1:
+                copy_selected_recipes = st.checkbox(
+                    "선택된 레시피 복사",
+                    value=True,
+                )
+            with option_col2:
+                copy_participating_members = st.checkbox(
+                    "참여 부원 복사",
+                    value=True,
+                )
+            with option_col3:
+                copy_roles = st.checkbox(
+                    "담당 역할 함께 복사",
+                    value=True,
+                    disabled=not copy_participating_members,
+                )
+
+            submitted_copy = st.form_submit_button(
+                "예정 세션으로 복사",
+                type="primary",
+            )
+
+            if submitted_copy:
+                if not copied_session_title.strip():
+                    st.error("새 세션명을 입력해 주세요.")
+                else:
+                    copy_success, new_session_id = copy_baking_session(
+                        source_session_id=source_session_id,
+                        new_session_date=copied_session_date,
+                        new_title=copied_session_title.strip(),
+                        new_memo=copied_session_memo.strip(),
+                        copy_recipes=copy_selected_recipes,
+                        copy_members=copy_participating_members,
+                        copy_member_roles=(
+                            copy_roles and copy_participating_members
+                        ),
+                    )
+                    if copy_success:
+                        st.session_state["session_copy_success"] = {
+                            "id": new_session_id,
+                            "title": copied_session_title.strip(),
+                        }
+                        st.rerun()
+
+    st.divider()
 
     if sessions_df.empty:
         st.info("조회된 베이킹 세션이 없습니다.")
