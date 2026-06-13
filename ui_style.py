@@ -637,6 +637,11 @@ def render_top_nav(active_page):
         ("Purchase Plan", "구매 계획", "/구매_계획"),
         ("Data Quality", "데이터 품질 점검", "/데이터_품질_점검"),
         ("Operation Calendar", "운영 캘린더", "/운영_캘린더"),
+        (
+            "Recipe Scaling Calculator",
+            "레시피 배합 계산기",
+            "/레시피_배합_계산기",
+        ),
     ]
 
     nav_links = []
