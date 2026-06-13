@@ -109,6 +109,7 @@ def load_required_ingredients(session_id: int):
             GROUP BY ingredient_id
         )
         SELECT
+            required.ingredient_id,
             im.name AS ingredient_name,
             required.required_quantity,
             im.unit,
@@ -1420,6 +1421,62 @@ def show_session_detail(session_id: int):
                 "총 예상 구매 비용",
                 f"{total_purchase_cost:,.0f}원",
             )
+
+            shopping_item_label_map = {
+                int(row["ingredient_id"]): (
+                    f"{row['ingredient_name']} / "
+                    f"부족 {float(row['shortage_quantity']):.2f}{row['unit']} / "
+                    f"예상 {float(row['estimated_purchase_cost']):,.0f}원"
+                )
+                for _, row in shopping_list_df.iterrows()
+            }
+            selected_shopping_ingredient_id = st.selectbox(
+                "구매 등록으로 보낼 재료 선택",
+                options=list(shopping_item_label_map.keys()),
+                format_func=lambda ingredient_id: (
+                    shopping_item_label_map[ingredient_id]
+                ),
+                key=f"shopping_purchase_ingredient_{session_id}",
+            )
+            selected_shopping_item = shopping_list_df[
+                shopping_list_df["ingredient_id"]
+                == selected_shopping_ingredient_id
+            ].iloc[0]
+
+            if st.button(
+                "이 재료 구매 등록으로 보내기",
+                key=f"send_shopping_item_to_purchase_{session_id}",
+            ):
+                st.session_state["prefill_purchase_ingredient_id"] = int(
+                    selected_shopping_item["ingredient_id"]
+                )
+                st.session_state["prefill_purchase_ingredient_name"] = str(
+                    selected_shopping_item["ingredient_name"]
+                )
+                st.session_state["prefill_purchase_quantity"] = float(
+                    selected_shopping_item["shortage_quantity"]
+                )
+                st.session_state[
+                    "prefill_purchase_estimated_cost"
+                ] = float(
+                    selected_shopping_item["estimated_purchase_cost"]
+                )
+                st.session_state[
+                    "prefill_purchase_source_session_id"
+                ] = int(session_id)
+                st.session_state[
+                    "prefill_purchase_source_session_title"
+                ] = str(baking_session["title"])
+                st.success(
+                    "구매 등록 정보가 Ingredients 페이지로 전달되었습니다."
+                )
+                st.info(
+                    "상단 메뉴에서 Ingredients를 열면 재료, 부족 수량과 "
+                    "예상 구매 비용이 구매 등록 영역에 미리 입력됩니다."
+                )
+                st.markdown(
+                    "[Ingredients 페이지로 이동](/Ingredients)"
+                )
 
             shopping_csv = shopping_display_df.to_csv(
                 index=False,
