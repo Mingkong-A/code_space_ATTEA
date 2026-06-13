@@ -1,6 +1,12 @@
 import streamlit as st
 
-from ui_style import apply_custom_style, render_grouped_sidebar_nav, render_top_nav
+from ui_style import (
+    apply_global_style,
+    render_grouped_sidebar_nav,
+    render_page_header,
+    render_section_header,
+    render_top_nav,
+)
 
 
 st.set_page_config(
@@ -8,16 +14,16 @@ st.set_page_config(
     layout="wide",
 )
 
-apply_custom_style()
+apply_global_style()
 render_grouped_sidebar_nav(active_page="User Guide")
 render_top_nav("User Guide")
 
-st.title("ASBO 사용 가이드")
-st.markdown(
-    "ASBO의 주요 기능과 베이킹 동아리 운영 흐름을 한눈에 확인할 수 있는 안내 페이지입니다."
+render_page_header(
+    "ASBO 사용 가이드",
+    "주요 기능과 베이킹 동아리 운영 흐름을 한눈에 확인하는 안내 페이지입니다.",
 )
 
-st.header("1. ASBO 소개")
+render_section_header("1. ASBO 소개")
 st.info(
     "ASBO는 베이킹 동아리의 부원, 재료, 재고, 레시피, 세션, 예산과 "
     "운영 리포트를 통합 관리하는 웹 기반 운영 관리 시스템입니다."
@@ -32,7 +38,7 @@ st.markdown(
 """
 )
 
-st.header("2. 기본 운영 흐름")
+render_section_header("2. 기본 운영 흐름")
 workflow_steps = [
     (
         "1. 부원 등록",
@@ -79,7 +85,7 @@ for title, description in workflow_steps:
     st.subheader(title)
     st.markdown(description)
 
-st.header("3. 페이지별 기능 설명")
+render_section_header("3. 페이지별 기능 설명")
 page_guides = [
     (
         "대시보드",
@@ -160,7 +166,7 @@ for index, (title, description) in enumerate(page_guides):
         st.subheader(title)
         st.markdown(description)
 
-st.header("4. 추천 사용 순서")
+render_section_header("4. 추천 사용 순서")
 recommendation_tabs = st.tabs(
     [
         "처음 설정할 때",
@@ -213,7 +219,7 @@ with recommendation_tabs[3]:
 """
     )
 
-st.header("5. 주의사항")
+render_section_header("5. 주의사항")
 st.warning(
     "FEFO 재고 차감은 stock_batches의 실제 재고 수량을 변경합니다. "
     "미리보기와 부족 여부를 확인한 뒤 실행해야 합니다."
@@ -231,7 +237,7 @@ st.info(
     "백업할 수 있습니다."
 )
 
-st.header("6. 발표용 핵심 포인트")
+render_section_header("6. 발표용 핵심 포인트")
 presentation_points = [
     (
         "DB 기반 재고 관리",
