@@ -4,7 +4,7 @@ import pandas as pd
 import streamlit as st
 
 from db_utils import run_query
-from ui_style import apply_custom_style, page_header, render_grouped_sidebar_nav, render_top_nav, section_title
+from ui_style import apply_global_style, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
 
 
 st.set_page_config(
@@ -13,11 +13,11 @@ st.set_page_config(
     layout="wide",
 )
 
-apply_custom_style()
+apply_global_style()
 render_grouped_sidebar_nav(active_page="Session Inventory Conflict")
 render_top_nav("Session Inventory Conflict")
 
-page_header(
+render_page_header(
     "세션 재고 충돌 분석",
     "선택 기간의 예정 세션들이 같은 재고를 함께 사용할 때 발생할 수 있는 부족과 구매 필요 금액을 분석합니다.",
 )
@@ -337,7 +337,7 @@ else:
         analysis_df["estimated_purchase_cost"].sum()
     ) if not analysis_df.empty else 0.0
 
-    section_title("기간 전체 재고 충돌 요약")
+    render_section_header("기간 전체 재고 충돌 요약")
     metric_columns = st.columns(4)
     with metric_columns[0]:
         st.metric("분석 대상 세션 수", f"{session_count}개")
@@ -368,7 +368,7 @@ else:
             "선택한 기간의 예정 세션은 현재 재고로 진행 가능합니다."
         )
 
-    section_title("재료별 충돌 분석")
+    render_section_header("재료별 충돌 분석")
     if analysis_df.empty:
         st.info("선택한 세션에 계산 가능한 필요 재료가 없습니다.")
     else:
@@ -439,7 +439,7 @@ else:
         )
 
     st.divider()
-    section_title("세션별 영향 현황")
+    render_section_header("세션별 영향 현황")
     session_display_df = session_summary_df.copy()
     session_display_df["session_date"] = pd.to_datetime(
         session_display_df["session_date"],
@@ -479,7 +479,7 @@ else:
     ].copy()
     if not shortage_df.empty:
         st.divider()
-        section_title("부족 재료별 세션 상세")
+        render_section_header("부족 재료별 세션 상세")
         for _, shortage_row in shortage_df.iterrows():
             ingredient_id = shortage_row["ingredient_id"]
             ingredient_name = shortage_row["ingredient_name"]
