@@ -7,7 +7,7 @@ from session_detail.session_detail import (
     GEMINI_SUMMARY_MODEL,
     get_gemini_error_message,
 )
-from ui_style import apply_custom_style, page_header, render_grouped_sidebar_nav, render_top_nav, section_title
+from ui_style import apply_global_style, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
 
 
 st.set_page_config(
@@ -16,11 +16,11 @@ st.set_page_config(
     layout="wide",
 )
 
-apply_custom_style()
+apply_global_style()
 render_grouped_sidebar_nav(active_page="Recipe Scaling Calculator")
 render_top_nav("Recipe Scaling Calculator")
 
-page_header(
+render_page_header(
     "레시피 배합 계산기",
     "목표 생산량에 맞춰 재료 배합량, 사용 가능 재고, 부족 수량과 예상 원가를 계산합니다.",
 )
@@ -263,7 +263,7 @@ else:
         else str(selected_recipe["unit_type"]).strip()
     )
 
-    section_title("레시피 기본 정보")
+    render_section_header("레시피 기본 정보")
     info_columns = st.columns(4)
     with info_columns[0]:
         st.metric("레시피명", selected_recipe["recipe_name"])
@@ -320,7 +320,7 @@ else:
             scaled_df["missing_unit_price"].sum()
         )
 
-        section_title("배합 계산 결과")
+        render_section_header("배합 계산 결과")
         metric_columns = st.columns(4)
         with metric_columns[0]:
             st.metric(
@@ -419,7 +419,7 @@ else:
         )
 
         st.divider()
-        section_title("세션 계획으로 보내기")
+        render_section_header("세션 계획으로 보내기")
         st.info(
             "현재 배합의 레시피와 목표 생산량을 신규 세션 등록에 전달합니다. "
             "이 단계에서는 세션이나 재고 데이터가 저장되지 않습니다."
@@ -452,7 +452,7 @@ else:
             )
 
         st.divider()
-        section_title("Gemini 배합 및 준비 조언")
+        render_section_header("Gemini 배합 및 준비 조언")
         st.caption(
             "버튼을 클릭할 때만 선택한 레시피의 배합, 재고 부족과 "
             "비용 요약이 Gemini에 전달됩니다."
