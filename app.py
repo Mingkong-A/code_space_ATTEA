@@ -2,7 +2,15 @@ import pandas as pd
 import streamlit as st
 
 from db_utils import run_query
-from ui_style import apply_custom_style, hero_header, render_grouped_sidebar_nav, render_top_nav, section_title
+from ui_style import (
+    apply_global_style,
+    format_money,
+    hero_header,
+    render_grouped_sidebar_nav,
+    render_info_card,
+    render_section_header,
+    render_top_nav,
+)
 
 
 st.set_page_config(
@@ -10,7 +18,7 @@ st.set_page_config(
     page_icon="🥐",
     layout="wide",
 )
-apply_custom_style()
+apply_global_style()
 render_grouped_sidebar_nav(active_page="Dashboard")
 render_top_nav("Dashboard")
 
@@ -33,8 +41,8 @@ TRANSACTION_DATE_COLUMNS = (
 )
 
 hero_header(
-    "대시보드",
-    "베이킹 동아리의 재고, 지출, 세션 현황을 한눈에 확인하는 운영 대시보드입니다.",
+    "ASBO 운영 대시보드",
+    "ATTEA 베이킹 동아리의 재고, 예산과 세션 준비 상태를 한눈에 확인하고 오늘의 운영 우선순위를 정리합니다.",
 )
 
 
@@ -370,7 +378,7 @@ shortage_ingredients_df = get_shortage_ingredients()
 recent_expenses_df = get_recent_expenses(transaction_date_column)
 recent_sessions_df = get_recent_sessions()
 
-section_title("핵심 운영 지표")
+render_section_header("핵심 운영 지표")
 
 metric_row1 = st.columns(3)
 with metric_row1[0]:
@@ -396,7 +404,7 @@ with metric_row2[1]:
 with metric_row2[2]:
     st.metric("완료된 세션 수", f"{completed_session_count}건")
 
-section_title("이번 주 관리 포인트")
+render_section_header("이번 주 관리 포인트")
 
 has_management_issue = False
 if expired_count > 0:
@@ -421,7 +429,7 @@ if not has_management_issue:
     st.success("현재 즉시 확인이 필요한 만료, 임박 또는 품절 재고가 없습니다.")
 
 st.divider()
-section_title("유통기한 임박 재고")
+render_section_header("유통기한 임박 재고")
 
 if expiring_stock_df.empty:
     st.info("7일 이내 유통기한이 도래하는 사용 가능 재고가 없습니다.")
@@ -452,7 +460,7 @@ else:
     )
 
 st.divider()
-section_title("발주 검토 재료")
+render_section_header("발주 검토 재료")
 
 if shortage_ingredients_df.empty:
     st.success("모든 재료가 설정된 최소 재고 기준을 충족합니다.")
@@ -484,7 +492,7 @@ else:
 table_col1, table_col2 = st.columns(2)
 
 with table_col1:
-    section_title("최근 지출 내역")
+    render_section_header("최근 지출 내역")
     if recent_expenses_df.empty:
         st.info("등록된 지출 내역이 없습니다.")
     else:
@@ -522,7 +530,7 @@ with table_col1:
             )
 
 with table_col2:
-    section_title("최근 세션")
+    render_section_header("최근 세션")
     if recent_sessions_df.empty:
         st.info("등록된 베이킹 세션이 없습니다.")
     else:
@@ -548,27 +556,35 @@ with table_col2:
         )
 
 st.divider()
-section_title("추가 운영 현황")
+render_section_header("추가 운영 현황")
 
 operations_col1, operations_col2 = st.columns(2)
 with operations_col1:
-    st.metric("전체 부원", f"{member_count}명")
+    render_info_card(
+        "전체 부원",
+        f"{member_count}명",
+        "현재 등록된 ATTEA 부원",
+    )
 with operations_col2:
-    st.metric("다가오는 세션", f"{upcoming_session_count}건")
+    render_info_card(
+        "다가오는 세션",
+        f"{upcoming_session_count}건",
+        "오늘 이후 예정 상태인 세션",
+    )
 
 budget_col1, budget_col2, budget_col3, budget_col4 = st.columns(4)
 with budget_col1:
-    st.metric("총 수입", f"{total_income:,.0f}원")
+    st.metric("총 수입", format_money(total_income))
 with budget_col2:
     st.metric(
         "총 지출",
-        f"{total_expense:,.0f}원",
+        format_money(total_expense),
         help="재고 폐기로 기록된 expense는 손실 금액에만 포함합니다.",
     )
 with budget_col3:
-    st.metric("총 손실·폐기", f"{total_loss:,.0f}원")
+    st.metric("총 손실·폐기", format_money(total_loss))
 with budget_col4:
-    st.metric("현재 잔액", f"{budget_balance:,.0f}원")
+    st.metric("현재 잔액", format_money(budget_balance))
 
 if budget_balance < 0:
     st.error("현재 예산 잔액이 음수입니다. 거래 내역을 확인해 주세요.")
