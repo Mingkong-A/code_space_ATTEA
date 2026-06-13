@@ -341,8 +341,13 @@ else:
         )
 
         if purchase_cost_input_type == "단가 입력":
-            default_unit_price = float(
-                selected_purchase_ingredient["unit_price"] or 0
+            ingredient_unit_price = selected_purchase_ingredient[
+                "unit_price"
+            ]
+            default_unit_price = (
+                0.0
+                if pd.isna(ingredient_unit_price)
+                else float(ingredient_unit_price)
             )
             purchase_unit_price = st.number_input(
                 "실제 구매 단가",
