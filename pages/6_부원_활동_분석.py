@@ -7,7 +7,7 @@ from session_detail.session_detail import (
     GEMINI_SUMMARY_MODEL,
     get_gemini_error_message,
 )
-from ui_style import apply_custom_style, page_header, render_grouped_sidebar_nav, render_top_nav, section_title
+from ui_style import apply_global_style, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
 
 
 st.set_page_config(
@@ -16,11 +16,11 @@ st.set_page_config(
     layout="wide",
 )
 
-apply_custom_style()
+apply_global_style()
 render_grouped_sidebar_nav(active_page="Member Analytics")
 render_top_nav("Member Analytics")
 
-page_header(
+render_page_header(
     "부원 활동 분석 및 역할 추천",
     "세션 참여 기록과 제과·제빵 숙련도를 바탕으로 균형 있는 역할 배정을 지원합니다.",
 )
@@ -247,7 +247,7 @@ else:
         (member_activity_df["recent_participation_count"] > 0).sum()
     )
 
-    section_title("활동 핵심 지표")
+    render_section_header("활동 핵심 지표")
     metric_columns = st.columns(4)
     with metric_columns[0]:
         st.metric("전체 부원 수", f"{total_member_count}명")
@@ -259,7 +259,7 @@ else:
         st.metric("최근 30일 내 참여 부원 수", f"{recent_member_count}명")
 
     st.divider()
-    section_title("부원별 활동 요약")
+    render_section_header("부원별 활동 요약")
 
     activity_display_df = member_activity_df.copy()
     activity_display_df["latest_session_date"] = pd.to_datetime(
@@ -306,7 +306,7 @@ else:
     )
 
     st.divider()
-    section_title("부원별 담당 역할 기록")
+    render_section_header("부원별 담당 역할 기록")
 
     if role_history_df.empty:
         st.info("등록된 세션 참여 및 담당 역할 기록이 없습니다.")
@@ -338,7 +338,7 @@ else:
         )
 
     st.divider()
-    section_title("참여 기회가 적었던 부원")
+    render_section_header("참여 기회가 적었던 부원")
 
     participation_median = float(
         member_activity_df["participation_count"].median()
@@ -385,7 +385,7 @@ else:
     )
 
 st.divider()
-section_title("Gemini 팀 운영 조언")
+render_section_header("Gemini 팀 운영 조언")
 st.info(
     "선택한 세션의 참여 부원 정보만 사용해 역할 균형과 지원 방법을 제안합니다. "
     "버튼을 누르기 전에는 Gemini API를 호출하지 않습니다."
