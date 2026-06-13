@@ -1,8 +1,13 @@
-import streamlit as st
 import pandas as pd
+import streamlit as st
 from sqlalchemy import text
 
-from ui_style import danger_notice, page_header, section_title
+from db_utils import get_connection, run_query
+from ui_style import (
+    danger_notice,
+    render_render_page_header,
+    render_section_header,
+)
 
 
 RECIPE_CATEGORY_LABELS = {
@@ -12,20 +17,6 @@ RECIPE_CATEGORY_LABELS = {
     "cake": "케이크",
     "etc": "기타",
 }
-
-
-@st.cache_resource
-def get_connection():
-    return st.connection("supabase_db", type="sql")
-
-
-def run_query(query: str, error_message: str):
-    try:
-        conn = get_connection()
-        return conn.query(query, ttl=0)
-    except Exception:
-        st.error(error_message)
-        return pd.DataFrame()
 
 
 def load_recipe(recipe_id: int):
@@ -226,7 +217,7 @@ def show_recipe_detail(recipe_id: int):
     recipe_df = load_recipe(recipe_id)
 
     if recipe_df.empty:
-        page_header(
+        render_page_header(
             "레시피 상세 정보",
             "선택한 레시피 정보를 찾을 수 없습니다."
         )
@@ -241,7 +232,7 @@ def show_recipe_detail(recipe_id: int):
 
     recipe = recipe_df.iloc[0]
 
-    page_header(
+    render_page_header(
         f"{recipe['name']} 상세 정보",
         "레시피 기본 정보, 필요 재료와 예상 재료 비용을 확인하고 관리합니다."
     )
@@ -250,7 +241,7 @@ def show_recipe_detail(recipe_id: int):
         st.session_state["selected_recipe_id"] = None
         st.rerun()
 
-    section_title("레시피 기본 정보")
+    render_section_header("레시피 기본 정보")
 
     ingredients_df = load_recipe_ingredients(recipe_id)
 
@@ -277,7 +268,7 @@ def show_recipe_detail(recipe_id: int):
 
     st.divider()
 
-    section_title("레시피 기본 정보 수정")
+    render_section_header("레시피 기본 정보 수정")
 
     with st.expander("레시피 기본 정보 수정하기"):
         with st.form("update_recipe_form"):
@@ -331,7 +322,7 @@ def show_recipe_detail(recipe_id: int):
 
     st.divider()
 
-    section_title("필요 재료 추가")
+    render_section_header("필요 재료 추가")
 
     ingredient_master_df = load_ingredient_master()
 
@@ -389,7 +380,7 @@ def show_recipe_detail(recipe_id: int):
 
     st.divider()
 
-    section_title("필요 재료 목록")
+    render_section_header("필요 재료 목록")
 
     ingredients_df = load_recipe_ingredients(recipe_id)
 
@@ -423,7 +414,7 @@ def show_recipe_detail(recipe_id: int):
 
     st.divider()
 
-    section_title("필요 재료 수정 및 삭제")
+    render_section_header("필요 재료 수정 및 삭제")
 
     with st.expander("필요 재료 수정 또는 삭제하기"):
         ingredient_edit_label_map = {}
