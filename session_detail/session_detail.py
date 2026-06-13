@@ -805,6 +805,141 @@ def get_gemini_error_message(error, api_key=None):
     return "Gemini API 호출에 실패했습니다. 잠시 후 다시 시도해 주세요."
 
 
+def load_session_completion_usage(session_id: int):
+    session_id = int(session_id)
+    query = f"""
+        SELECT
+            logs.ingredient_id,
+            im.name AS ingredient_name,
+            im.unit,
+            COALESCE(im.unit_price, 0) AS unit_price,
+            SUM(logs.deducted_quantity) AS total_deducted_quantity,
+            SUM(
+                logs.deducted_quantity * COALESCE(im.unit_price, 0)
+            ) AS estimated_used_cost
+        FROM stock_deduction_logs logs
+        JOIN ingredient_master im
+            ON logs.ingredient_id = im.id
+        WHERE logs.session_id = {session_id}
+        GROUP BY
+            logs.ingredient_id,
+            im.name,
+            im.unit,
+            im.unit_price
+        ORDER BY estimated_used_cost DESC, im.name;
+    """
+    return run_query(
+        query,
+        "세션 완료 리포트의 재료 사용량을 불러오는 중 오류가 발생했습니다.",
+    )
+
+
+def build_session_completion_prompt(
+    baking_session,
+    session_members_df,
+    session_recipes_df,
+    used_ingredients_df,
+    total_estimated_cost,
+):
+    session_date = pd.to_datetime(
+        baking_session["session_date"]
+    ).strftime("%Y-%m-%d")
+    status_label = STATUS_LABELS.get(
+        baking_session["status"],
+        baking_session["status"],
+    )
+    memo = baking_session.get("memo")
+    memo_text = "없음" if pd.isna(memo) or not str(memo).strip() else str(memo)
+
+    if session_members_df.empty:
+        member_lines = ["- 참여 부원 정보 없음"]
+    else:
+        member_lines = [
+            (
+                f"- {row['name']}: "
+                f"{SESSION_ROLE_LABELS.get(row['role'], row['role'])}"
+            )
+            for _, row in session_members_df.iterrows()
+        ]
+
+    if session_recipes_df.empty:
+        recipe_lines = ["- 선택 레시피 정보 없음"]
+    else:
+        recipe_lines = [
+            (
+                f"- {row['name']}: "
+                f"{row['target_quantity']}{row['unit_type']}"
+            )
+            for _, row in session_recipes_df.iterrows()
+        ]
+
+    ingredient_lines = [
+        (
+            f"- {row['ingredient_name']}: "
+            f"{float(row['total_deducted_quantity']):.2f}{row['unit']}, "
+            f"예상 비용 {float(row['estimated_used_cost']):,.0f}원"
+        )
+        for _, row in used_ingredients_df.iterrows()
+    ]
+
+    return f"""
+당신은 대학 베이킹 동아리의 세션 완료 리포트 작성 도우미입니다.
+아래 기록만 사용하여 간결한 한국어 완료 요약을 작성하세요.
+
+세션명: {baking_session['title']}
+세션 날짜: {session_date}
+상태: {status_label}
+메모: {memo_text}
+
+참여 부원:
+{chr(10).join(member_lines)}
+
+제작 레시피:
+{chr(10).join(recipe_lines)}
+
+사용 재료:
+{chr(10).join(ingredient_lines)}
+
+총 예상 재료비: {total_estimated_cost:,.0f}원
+
+다음 내용을 포함하세요:
+1. 제작한 품목
+2. 참여 부원
+3. 주요 사용 재료
+4. 예상 재료비
+5. 운영상 특이사항
+
+데이터에 없는 사실을 추측하지 말고 짧은 불릿으로 작성하세요.
+""".strip()
+
+
+def generate_session_completion_summary(
+    api_key,
+    baking_session,
+    session_members_df,
+    session_recipes_df,
+    used_ingredients_df,
+    total_estimated_cost,
+):
+    client = genai.Client(api_key=api_key)
+    response = client.models.generate_content(
+        model=GEMINI_SUMMARY_MODEL,
+        contents=build_session_completion_prompt(
+            baking_session,
+            session_members_df,
+            session_recipes_df,
+            used_ingredients_df,
+            total_estimated_cost,
+        ),
+    )
+    summary = (response.text or "").strip()
+
+    if not summary:
+        raise RuntimeError("Gemini returned an empty response.")
+
+    return summary
+
+
 def show_session_detail(session_id: int):
     session_id = int(session_id)
 
@@ -1525,3 +1660,206 @@ def show_session_detail(session_id: int):
                 "차감 수량": st.column_config.NumberColumn(format="%.2f"),
             },
         )
+
+    st.divider()
+    section_title("세션 완료 리포트")
+
+    if deduction_history_df.empty:
+        st.info(
+            "아직 재고 차감 이력이 없어 완료 리포트를 생성할 수 없습니다."
+        )
+    else:
+        used_ingredients_df = load_session_completion_usage(session_id)
+        total_estimated_cost = (
+            0.0
+            if used_ingredients_df.empty
+            else float(used_ingredients_df["estimated_used_cost"].sum())
+        )
+
+        report_info_col1, report_info_col2 = st.columns(2)
+
+        with report_info_col1:
+            st.write(f"**세션명:** {baking_session['title']}")
+            st.write(
+                "**세션 날짜:** "
+                f"{pd.to_datetime(baking_session['session_date']).strftime('%Y-%m-%d')}"
+            )
+
+        with report_info_col2:
+            st.write(
+                "**상태:** "
+                f"{STATUS_LABELS.get(baking_session['status'], baking_session['status'])}"
+            )
+            session_memo = baking_session.get("memo")
+            memo_display = (
+                "없음"
+                if pd.isna(session_memo) or not str(session_memo).strip()
+                else str(session_memo)
+            )
+            st.write(f"**메모:** {memo_display}")
+
+        report_member_col, report_recipe_col = st.columns(2)
+
+        with report_member_col:
+            st.markdown("**참여 부원**")
+            if session_members_df.empty:
+                st.info("등록된 참여 부원이 없습니다.")
+            else:
+                report_members_df = session_members_df.copy()
+                report_members_df["role"] = report_members_df["role"].map(
+                    lambda role: SESSION_ROLE_LABELS.get(role, role)
+                )
+                report_members_df = report_members_df.rename(
+                    columns={
+                        "name": "부원명",
+                        "role": "역할",
+                    }
+                )
+                st.dataframe(
+                    report_members_df[["부원명", "역할"]],
+                    use_container_width=True,
+                    hide_index=True,
+                )
+
+        with report_recipe_col:
+            st.markdown("**선택 레시피**")
+            if session_recipes_df.empty:
+                st.info("등록된 세션 레시피가 없습니다.")
+            else:
+                report_recipes_df = session_recipes_df.rename(
+                    columns={
+                        "name": "레시피명",
+                        "target_quantity": "목표 수량",
+                        "unit_type": "단위",
+                    }
+                )
+                st.dataframe(
+                    report_recipes_df[["레시피명", "목표 수량", "단위"]],
+                    use_container_width=True,
+                    hide_index=True,
+                    column_config={
+                        "목표 수량": st.column_config.NumberColumn(
+                            format="%.2f",
+                        ),
+                    },
+                )
+
+        st.markdown("**사용 재료 요약**")
+
+        if used_ingredients_df.empty:
+            st.info("집계할 재료 사용량이 없습니다.")
+        else:
+            used_ingredients_display_df = used_ingredients_df.rename(
+                columns={
+                    "ingredient_name": "재료명",
+                    "total_deducted_quantity": "총 차감 수량",
+                    "unit": "단위",
+                    "estimated_used_cost": "예상 사용 비용",
+                }
+            )
+            st.dataframe(
+                used_ingredients_display_df[
+                    [
+                        "재료명",
+                        "총 차감 수량",
+                        "단위",
+                        "예상 사용 비용",
+                    ]
+                ],
+                use_container_width=True,
+                hide_index=True,
+                column_config={
+                    "총 차감 수량": st.column_config.NumberColumn(
+                        format="%.2f",
+                    ),
+                    "예상 사용 비용": st.column_config.NumberColumn(
+                        format="₩ %.0f",
+                    ),
+                },
+            )
+
+        st.metric(
+            "총 예상 재료비",
+            f"{total_estimated_cost:,.0f}원",
+        )
+
+        st.markdown("**차감 재고 배치 상세**")
+        report_batch_df = deduction_history_df.copy()
+        report_batch_df["expiration_date"] = pd.to_datetime(
+            report_batch_df["expiration_date"],
+            errors="coerce",
+        ).dt.strftime("%Y-%m-%d")
+        report_batch_df["created_at"] = pd.to_datetime(
+            report_batch_df["created_at"],
+            errors="coerce",
+        ).dt.strftime("%Y-%m-%d %H:%M:%S")
+        report_batch_df = report_batch_df.rename(
+            columns={
+                "ingredient_name": "재료명",
+                "stock_batch_id": "재고 배치 ID",
+                "expiration_date": "유통기한",
+                "deducted_quantity": "차감 수량",
+                "created_at": "차감 일시",
+            }
+        )
+        st.dataframe(
+            report_batch_df[
+                [
+                    "재료명",
+                    "재고 배치 ID",
+                    "유통기한",
+                    "차감 수량",
+                    "차감 일시",
+                ]
+            ],
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                "차감 수량": st.column_config.NumberColumn(format="%.2f"),
+            },
+        )
+
+        completion_summary_key = (
+            f"ai_session_completion_summary_{session_id}"
+        )
+
+        try:
+            gemini_api_key = st.secrets.get("GEMINI_API_KEY")
+        except Exception:
+            gemini_api_key = None
+
+        gemini_key_available = bool(gemini_api_key)
+
+        if not gemini_key_available:
+            st.warning(
+                "GEMINI_API_KEY가 설정되지 않아 세션 완료 요약을 생성할 수 없습니다."
+            )
+
+        if st.button(
+            "Gemini로 세션 완료 요약 생성",
+            disabled=not gemini_key_available,
+            key=f"generate_session_completion_summary_{session_id}",
+        ):
+            with st.spinner("Gemini가 세션 완료 리포트를 정리하고 있습니다."):
+                try:
+                    st.session_state[completion_summary_key] = (
+                        generate_session_completion_summary(
+                            gemini_api_key,
+                            baking_session,
+                            session_members_df,
+                            session_recipes_df,
+                            used_ingredients_df,
+                            total_estimated_cost,
+                        )
+                    )
+                except Exception as error:
+                    st.error(
+                        get_gemini_error_message(
+                            error,
+                            gemini_api_key,
+                        )
+                    )
+
+        if completion_summary_key in st.session_state:
+            st.markdown(st.session_state[completion_summary_key])
+
