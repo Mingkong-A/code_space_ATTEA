@@ -137,6 +137,8 @@ def apply_global_style():
 
         section[data-testid="stSidebar"] [data-testid="stPageLink"] a {
             border-left: 3px solid transparent;
+            overflow-wrap: anywhere;
+            white-space: normal;
             border-radius: 8px;
             color: #4b5563;
             font-size: 0.86rem;
@@ -958,6 +960,23 @@ def format_money(value):
     except (TypeError, ValueError):
         amount = 0.0
     return f"{amount:,.0f}원"
+
+
+def safe_dataframe(dataframe, message=None, **kwargs):
+    """Render a dataframe consistently and handle empty results safely."""
+    if dataframe is None or getattr(dataframe, "empty", True):
+        if message:
+            st.info(message)
+        return False
+
+    options = {
+        "use_container_width": True,
+        "hide_index": True,
+    }
+    options.update(kwargs)
+    st.dataframe(dataframe, **options)
+    return True
+
 
 
 def render_metric_card(title, value, caption=None):
