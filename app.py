@@ -7,7 +7,7 @@ from ui_style import (
     format_money,
     hero_header,
     render_grouped_sidebar_nav,
-    render_info_card,
+    render_metric_card,
     render_section_header,
     render_top_nav,
 )
@@ -41,8 +41,9 @@ TRANSACTION_DATE_COLUMNS = (
 )
 
 hero_header(
-    "ASBO 운영 대시보드",
-    "ATTEA 베이킹 동아리의 재고, 예산과 세션 준비 상태를 한눈에 확인하고 오늘의 운영 우선순위를 정리합니다.",
+    "ASBO Dashboard",
+    "부원, 재고, 예산과 베이킹 세션의 핵심 운영 현황을 한 화면에서 확인하는 통합 관리 시스템입니다.",
+    kicker="Smart Baking Operation System",
 )
 
 
@@ -560,13 +561,13 @@ render_section_header("추가 운영 현황")
 
 operations_col1, operations_col2 = st.columns(2)
 with operations_col1:
-    render_info_card(
+    render_metric_card(
         "전체 부원",
         f"{member_count}명",
         "현재 등록된 ATTEA 부원",
     )
 with operations_col2:
-    render_info_card(
+    render_metric_card(
         "다가오는 세션",
         f"{upcoming_session_count}건",
         "오늘 이후 예정 상태인 세션",
