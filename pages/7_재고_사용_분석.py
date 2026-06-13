@@ -87,13 +87,20 @@ def load_inventory_usage_summary():
             usage.latest_used_at,
             COALESCE(usage.recent_used_quantity, 0) AS recent_used_quantity,
             COALESCE(stock.usable_stock_quantity, 0) AS usable_stock_quantity,
+            COALESCE(im.min_stock_quantity, 0) AS min_stock_quantity,
+            COALESCE(im.reorder_quantity, 0) AS reorder_quantity,
+            GREATEST(
+                COALESCE(im.min_stock_quantity, 0)
+                - COALESCE(stock.usable_stock_quantity, 0),
+                0
+            ) AS threshold_shortage_quantity,
             COALESCE(stock.usable_stock_quantity, 0)
                 * COALESCE(im.unit_price, 0) AS usable_stock_value,
             CASE
                 WHEN COALESCE(stock.usable_stock_quantity, 0) <= 0
                     THEN '발주 필요'
-                WHEN {essential_expression}
-                 AND COALESCE(stock.usable_stock_quantity, 0) <= 1
+                WHEN COALESCE(stock.usable_stock_quantity, 0)
+                    < COALESCE(im.min_stock_quantity, 0)
                     THEN '발주 검토'
                 ELSE '재고 충분'
             END AS reorder_status
@@ -200,6 +207,9 @@ else:
         "usage_record_count",
         "recent_used_quantity",
         "usable_stock_quantity",
+        "min_stock_quantity",
+        "reorder_quantity",
+        "threshold_shortage_quantity",
         "usable_stock_value",
     ]
     for column in numeric_columns:
@@ -343,7 +353,10 @@ else:
                 "category": "카테고리",
                 "unit": "단위",
                 "is_essential": "재료 구분",
-                "usable_stock_quantity": "사용 가능 재고",
+                "usable_stock_quantity": "현재 사용 가능 재고",
+                "min_stock_quantity": "최소 재고 기준",
+                "reorder_quantity": "권장 발주 수량",
+                "threshold_shortage_quantity": "부족 기준 수량",
                 "recent_used_quantity": "최근 90일 사용량",
                 "unit_price": "기준 단가",
                 "reorder_status": "발주 상태",
@@ -355,7 +368,10 @@ else:
                     "재료명",
                     "카테고리",
                     "재료 구분",
-                    "사용 가능 재고",
+                    "현재 사용 가능 재고",
+                    "최소 재고 기준",
+                    "권장 발주 수량",
+                    "부족 기준 수량",
                     "최근 90일 사용량",
                     "단위",
                     "기준 단가",
@@ -365,7 +381,18 @@ else:
             use_container_width=True,
             hide_index=True,
             column_config={
-                "사용 가능 재고": st.column_config.NumberColumn(format="%.2f"),
+                "현재 사용 가능 재고": st.column_config.NumberColumn(
+                    format="%.2f"
+                ),
+                "최소 재고 기준": st.column_config.NumberColumn(
+                    format="%.2f"
+                ),
+                "권장 발주 수량": st.column_config.NumberColumn(
+                    format="%.2f"
+                ),
+                "부족 기준 수량": st.column_config.NumberColumn(
+                    format="%.2f"
+                ),
                 "최근 90일 사용량": st.column_config.NumberColumn(format="%.2f"),
                 "기준 단가": st.column_config.NumberColumn(format="₩ %.0f"),
             },
