@@ -9,7 +9,7 @@ from session_detail.session_detail import (
     GEMINI_SUMMARY_MODEL,
     get_gemini_error_message,
 )
-from ui_style import apply_custom_style, page_header, render_top_nav, section_title
+from ui_style import apply_custom_style, page_header, render_grouped_sidebar_nav, render_top_nav, section_title
 
 
 st.set_page_config(
@@ -19,6 +19,7 @@ st.set_page_config(
 )
 
 apply_custom_style()
+render_grouped_sidebar_nav(active_page="Monthly Report")
 render_top_nav("Monthly Report")
 
 page_header(
