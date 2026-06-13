@@ -632,6 +632,7 @@ def render_top_nav(active_page):
         ("Monthly Report", "/Monthly_Report"),
         ("Action Center", "/Action_Center"),
         ("Export Center", "/Export_Center"),
+        ("Recipe Cost", "/Recipe_Cost_Analysis"),
     ]
 
     nav_links = []
