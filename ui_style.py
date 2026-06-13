@@ -5,6 +5,10 @@ import streamlit as st
 
 
 def apply_global_style():
+    st.set_page_config(
+        layout="wide",
+        initial_sidebar_state="expanded",
+    )
     st.markdown(
         """
         <style>
@@ -70,14 +74,19 @@ def apply_global_style():
         }
 
         #MainMenu,
-        footer,
-        [data-testid="stToolbar"] {
+        footer {
             display: none !important;
         }
 
         header[data-testid="stHeader"] {
-            background: transparent;
-            height: 0;
+            background: rgba(248, 250, 252, 0.92);
+            height: 3.25rem;
+        }
+
+        [data-testid="stSidebarCollapsedControl"],
+        [data-testid="stSidebarCollapseButton"] {
+            display: flex !important;
+            visibility: visible !important;
         }
 
         section[data-testid="stSidebar"] {
