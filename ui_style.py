@@ -1,4 +1,5 @@
 from html import escape
+from pathlib import Path
 
 import streamlit as st
 
@@ -50,12 +51,81 @@ def apply_custom_style():
             padding: 1.15rem 1.5rem 5rem;
         }
 
-        section[data-testid="stSidebar"],
-        [data-testid="collapsedControl"],
         #MainMenu,
         footer,
         [data-testid="stToolbar"] {
             display: none !important;
+        }
+
+        section[data-testid="stSidebar"] {
+            background:
+                linear-gradient(180deg, #fffaf4 0%, #f4eadf 100%);
+            border-right: 1px solid var(--asbo-border);
+        }
+
+        section[data-testid="stSidebar"] [data-testid="stSidebarNav"] {
+            display: none !important;
+        }
+
+        section[data-testid="stSidebar"] [data-testid="stSidebarContent"] {
+            padding-top: 0.7rem;
+        }
+
+        section[data-testid="stSidebar"] [data-testid="stExpander"] {
+            background: rgba(255, 255, 255, 0.68);
+            border: 1px solid var(--asbo-border);
+            border-radius: 14px;
+            margin-bottom: 0.55rem;
+            overflow: hidden;
+        }
+
+        section[data-testid="stSidebar"] [data-testid="stPageLink"] a {
+            border-radius: 10px;
+            color: var(--asbo-ink);
+            font-weight: 650;
+            margin: 0.12rem 0;
+            padding: 0.45rem 0.6rem;
+        }
+
+        section[data-testid="stSidebar"] [data-testid="stPageLink"] a:hover {
+            background: var(--asbo-caramel-soft);
+            color: var(--asbo-caramel-dark);
+        }
+
+        .asbo-sidebar-brand {
+            background: linear-gradient(145deg, #ffffff, #f7eadc);
+            border: 1px solid var(--asbo-border-strong);
+            border-radius: 18px;
+            box-shadow: var(--asbo-shadow);
+            margin: 0.2rem 0 1rem;
+            padding: 1rem;
+        }
+
+        .asbo-sidebar-brand strong {
+            color: var(--asbo-coffee);
+            display: block;
+            font-family: Georgia, "Times New Roman", serif;
+            font-size: 1.55rem;
+            letter-spacing: 0.08em;
+        }
+
+        .asbo-sidebar-brand span {
+            color: var(--asbo-muted);
+            display: block;
+            font-size: 0.76rem;
+            line-height: 1.35;
+            margin-top: 0.22rem;
+        }
+
+        .asbo-current-page {
+            background: var(--asbo-caramel-soft);
+            border: 1px solid #edc99f;
+            border-radius: 999px;
+            color: var(--asbo-caramel-dark);
+            font-size: 0.82rem;
+            font-weight: 800;
+            padding: 0.45rem 0.75rem;
+            white-space: nowrap;
         }
 
         header[data-testid="stHeader"] {
@@ -619,63 +689,224 @@ def apply_custom_style():
     )
 
 
-def render_top_nav(active_page):
-    nav_items = [
-        ("Dashboard", "대시보드", "/"),
-        ("Members", "부원 관리", "/부원_관리"),
-        ("Ingredients", "재료·재고 관리", "/재료_및_재고_관리"),
-        ("Recipes", "레시피 관리", "/레시피_관리"),
-        ("Sessions", "세션 관리", "/세션_관리"),
-        ("Budget", "예산·지출 분석", "/예산_및_지출_분석"),
-        ("Member Analytics", "부원 활동 분석", "/부원_활동_분석"),
-        ("Inventory Analytics", "재고 사용 분석", "/재고_사용_분석"),
-        ("Monthly Report", "월간 운영 리포트", "/월간_운영_리포트"),
-        ("Action Center", "운영 알림 센터", "/운영_알림_센터"),
-        ("Export Center", "데이터 내보내기", "/데이터_내보내기"),
-        ("Recipe Cost Analysis", "레시피 원가 분석", "/레시피_원가_분석"),
-        ("Global Search", "통합 검색", "/통합_검색"),
-        ("Purchase Plan", "구매 계획", "/구매_계획"),
-        ("Data Quality", "데이터 품질 점검", "/데이터_품질_점검"),
-        ("Operation Calendar", "운영 캘린더", "/운영_캘린더"),
+def _grouped_navigation_items():
+    return [
         (
-            "Recipe Scaling Calculator",
-            "레시피 배합 계산기",
-            "/레시피_배합_계산기",
+            "홈",
+            [
+                ("Dashboard", "대시보드", "app.py", "/"),
+                (
+                    "User Guide",
+                    "사용 가이드",
+                    "pages/18_사용_가이드.py",
+                    "/사용_가이드",
+                ),
+                (
+                    "Global Search",
+                    "통합 검색",
+                    "pages/12_통합_검색.py",
+                    "/통합_검색",
+                ),
+            ],
         ),
         (
-            "Session Inventory Conflict",
-            "세션 재고 충돌 분석",
-            "/세션_재고_충돌_분석",
+            "기본 관리",
+            [
+                (
+                    "Members",
+                    "부원 관리",
+                    "pages/1_부원_관리.py",
+                    "/부원_관리",
+                ),
+                (
+                    "Ingredients",
+                    "재료·재고 관리",
+                    "pages/2_재료_및_재고_관리.py",
+                    "/재료_및_재고_관리",
+                ),
+                (
+                    "Recipes",
+                    "레시피 관리",
+                    "pages/3_레시피_관리.py",
+                    "/레시피_관리",
+                ),
+            ],
         ),
-        ("User Guide", "사용 가이드", "/사용_가이드"),
+        (
+            "세션 운영",
+            [
+                (
+                    "Sessions",
+                    "세션 관리",
+                    "pages/4_세션_관리.py",
+                    "/세션_관리",
+                ),
+                (
+                    "Recipe Scaling Calculator",
+                    "레시피 배합 계산기",
+                    "pages/16_레시피_배합_계산기.py",
+                    "/레시피_배합_계산기",
+                ),
+                (
+                    "Operation Calendar",
+                    "운영 캘린더",
+                    "pages/15_운영_캘린더.py",
+                    "/운영_캘린더",
+                ),
+                (
+                    "Session Inventory Conflict",
+                    "세션 재고 충돌 분석",
+                    "pages/18_세션_재고_충돌_분석.py",
+                    "/세션_재고_충돌_분석",
+                ),
+            ],
+        ),
+        (
+            "재고·구매",
+            [
+                (
+                    "Inventory Analytics",
+                    "재고 사용 분석",
+                    "pages/7_재고_사용_분석.py",
+                    "/재고_사용_분석",
+                ),
+                (
+                    "Purchase Plan",
+                    "구매 계획",
+                    "pages/13_구매_계획.py",
+                    "/구매_계획",
+                ),
+                (
+                    "Data Quality",
+                    "데이터 품질 점검",
+                    "pages/14_데이터_품질_점검.py",
+                    "/데이터_품질_점검",
+                ),
+            ],
+        ),
+        (
+            "예산·리포트",
+            [
+                (
+                    "Budget",
+                    "예산·지출 분석",
+                    "pages/5_예산_및_지출_분석.py",
+                    "/예산_및_지출_분석",
+                ),
+                (
+                    "Monthly Report",
+                    "월간 운영 리포트",
+                    "pages/8_월간_운영_리포트.py",
+                    "/월간_운영_리포트",
+                ),
+                (
+                    "Recipe Cost Analysis",
+                    "레시피 원가 분석",
+                    "pages/11_레시피_원가_분석.py",
+                    "/레시피_원가_분석",
+                ),
+            ],
+        ),
+        (
+            "운영 도구",
+            [
+                (
+                    "Action Center",
+                    "운영 알림 센터",
+                    "pages/9_운영_알림_센터.py",
+                    "/운영_알림_센터",
+                ),
+                (
+                    "Export Center",
+                    "데이터 내보내기",
+                    "pages/10_데이터_내보내기.py",
+                    "/데이터_내보내기",
+                ),
+                (
+                    "Member Analytics",
+                    "부원 활동 분석",
+                    "pages/6_부원_활동_분석.py",
+                    "/부원_활동_분석",
+                ),
+            ],
+        ),
     ]
 
-    nav_links = []
-    for active_key, label, url in nav_items:
-        active_class = " is-active" if active_key == active_page else ""
-        aria_current = (
-            ' aria-current="page"'
-            if active_key == active_page
-            else ""
-        )
-        nav_links.append(
-            f'<a class="asbo-nav-link{active_class}" href="{url}" '
-            f'target="_self"{aria_current}>{escape(label)}</a>'
-        )
 
+def render_grouped_sidebar_nav(active_page: str):
+    project_root = Path(__file__).resolve().parent
+    st.sidebar.markdown(
+        """
+        <div class="asbo-sidebar-brand">
+            <strong>ASBO</strong>
+            <span>ATTEA Smart Baking Optimizer</span>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+    page_link_available = hasattr(st, "page_link")
+    for group_name, items in _grouped_navigation_items():
+        available_items = [
+            item
+            for item in items
+            if (project_root / item[2]).exists()
+        ]
+        if not available_items:
+            continue
+
+        contains_active_page = any(
+            active_key == active_page
+            for active_key, _, _, _ in available_items
+        )
+        with st.sidebar.expander(
+            group_name,
+            expanded=contains_active_page or group_name == "홈",
+        ):
+            for active_key, label, page_path, fallback_url in available_items:
+                is_active = active_key == active_page
+                display_label = f"● {label}" if is_active else label
+                if page_link_available:
+                    st.page_link(
+                        page_path,
+                        label=display_label,
+                    )
+                else:
+                    active_style = (
+                        "font-weight:800;color:#9b5422;"
+                        if is_active
+                        else "font-weight:650;color:#30251e;"
+                    )
+                    st.markdown(
+                        f'<a href="{fallback_url}" target="_self" '
+                        f'style="{active_style}text-decoration:none;">'
+                        f'{escape(display_label)}</a>',
+                        unsafe_allow_html=True,
+                    )
+
+
+def render_top_nav(active_page):
+    label_map = {
+        active_key: label
+        for _, items in _grouped_navigation_items()
+        for active_key, label, _, _ in items
+    }
+    current_label = label_map.get(active_page, "ASBO")
     st.markdown(
         f"""
-        <nav class="asbo-top-nav" aria-label="ASBO main navigation">
+        <nav class="asbo-top-nav" aria-label="ASBO page header">
             <a class="asbo-brand" href="/" target="_self">
                 <span class="asbo-brand-mark">AS</span>
                 <span class="asbo-brand-copy">
                     <span class="asbo-brand-name">ASBO</span>
-                    <span class="asbo-brand-tagline">ATTEA Baking Club Manager</span>
+                    <span class="asbo-brand-tagline">
+                        ATTEA Baking Club Manager
+                    </span>
                 </span>
             </a>
-            <div class="asbo-nav-links">
-                {"".join(nav_links)}
-            </div>
+            <span class="asbo-current-page">
+                {escape(current_label)}
+            </span>
         </nav>
         """,
         unsafe_allow_html=True,
