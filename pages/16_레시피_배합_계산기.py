@@ -418,6 +418,39 @@ else:
         )
 
         st.divider()
+        section_title("세션 계획으로 보내기")
+        st.info(
+            "현재 배합의 레시피와 목표 생산량을 신규 세션 등록에 전달합니다. "
+            "이 단계에서는 세션이나 재고 데이터가 저장되지 않습니다."
+        )
+        if st.button(
+            "이 배합으로 세션 계획 만들기",
+            type="primary",
+            key=f"send_scaling_to_session_{selected_recipe_id}",
+        ):
+            st.session_state["prefill_session_recipe_id"] = (
+                selected_recipe_id
+            )
+            st.session_state["prefill_session_recipe_name"] = str(
+                selected_recipe["recipe_name"]
+            )
+            st.session_state["prefill_session_target_quantity"] = float(
+                target_quantity
+            )
+            st.session_state["prefill_session_unit_type"] = unit_type
+            st.session_state["prefill_session_estimated_cost"] = total_cost
+            st.session_state["prefill_session_shortage_count"] = (
+                shortage_count
+            )
+            st.success(
+                "세션 생성 정보가 세션 관리 페이지로 전달되었습니다."
+            )
+            st.caption(
+                "상단의 세션 관리 메뉴에서 신규 세션 등록 내용을 "
+                "확인하고 직접 제출해 주세요."
+            )
+
+        st.divider()
         section_title("Gemini 배합 및 준비 조언")
         st.caption(
             "버튼을 클릭할 때만 선택한 레시피의 배합, 재고 부족과 "
