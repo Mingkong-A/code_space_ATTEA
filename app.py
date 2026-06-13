@@ -6,7 +6,7 @@ from ui_style import apply_custom_style, hero_header, render_top_nav, section_ti
 
 
 st.set_page_config(
-    page_title="ATTEA",
+    page_title="ASBO 대시보드",
     page_icon="🥐",
     layout="wide",
 )
@@ -32,7 +32,7 @@ TRANSACTION_DATE_COLUMNS = (
 )
 
 hero_header(
-    "ATTEA",
+    "대시보드",
     "베이킹 동아리의 재고, 지출, 세션 현황을 한눈에 확인하는 운영 대시보드입니다.",
 )
 
