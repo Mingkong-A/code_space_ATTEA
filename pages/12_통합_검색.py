@@ -2,7 +2,7 @@ import pandas as pd
 import streamlit as st
 
 from db_utils import run_query
-from ui_style import apply_custom_style, page_header, render_grouped_sidebar_nav, render_top_nav, section_title
+from ui_style import apply_global_style, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
 
 
 st.set_page_config(
@@ -11,11 +11,11 @@ st.set_page_config(
     layout="wide",
 )
 
-apply_custom_style()
+apply_global_style()
 render_grouped_sidebar_nav(active_page="Global Search")
 render_top_nav("Global Search")
 
-page_header(
+render_page_header(
     "통합 검색 센터",
     "재료, 재고, 레시피, 세션, 부원, 거래와 재고 차감 이력을 한 번에 검색합니다.",
 )
@@ -254,19 +254,15 @@ def render_search_results(
     file_name,
     download_key,
 ):
-    section_title(title)
+    render_section_header(title)
     st.caption(f"검색 결과 {len(dataframe):,}건")
 
     display_df = dataframe.rename(columns=column_labels)
-    if display_df.empty:
-        st.info("검색 결과가 없습니다.")
-        return
-
-    st.dataframe(
+    if not safe_dataframe(
         display_df,
-        use_container_width=True,
-        hide_index=True,
-    )
+        message="검색 결과가 없습니다.",
+    ):
+        return
     st.download_button(
         "검색 결과 CSV 다운로드",
         data=dataframe_to_csv(display_df),
