@@ -1,17 +1,14 @@
+import _asbo_bootstrap  # noqa: F401  (puts src/ on sys.path before asbo imports)
 import pandas as pd
 import streamlit as st
 
-from auth import require_login
-from db_utils import run_query
-from ui_style import (
-    apply_global_style,
-    format_money,
-    hero_header,
-    render_grouped_sidebar_nav,
-    render_metric_card,
-    render_section_header,
-    render_top_nav,
-)
+from asbo.core.auth import require_login
+from asbo.core.database import run_query
+from asbo.ui.components import render_metric_card
+from asbo.ui.layout import hero_header, render_section_header
+from asbo.ui.navigation import render_grouped_sidebar_nav, render_top_nav
+from asbo.ui.styles import apply_global_style
+from asbo.utils.formatters import format_money
 
 
 st.set_page_config(

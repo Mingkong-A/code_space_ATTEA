@@ -1,16 +1,14 @@
+import _asbo_bootstrap  # noqa: F401  (puts src/ on sys.path)
 import streamlit as st
 from sqlalchemy import text
 
-from db_utils import get_connection, run_query
-from auth import require_login, has_role, PERMISSION_MSG
-from ui_style import (
-    apply_global_style,
-    danger_notice,
-    render_page_header,
-    render_grouped_sidebar_nav,
-    render_top_nav,
-    render_section_header,
-)
+from asbo.core.database import get_connection, run_query
+from asbo.core.auth import require_login
+from asbo.core.permissions import PERMISSION_MSG, has_role
+from asbo.ui.components import danger_notice
+from asbo.ui.layout import render_page_header, render_section_header
+from asbo.ui.navigation import render_grouped_sidebar_nav, render_top_nav
+from asbo.ui.styles import apply_global_style
 
 st.set_page_config(
     page_title="ATTEA 부원",

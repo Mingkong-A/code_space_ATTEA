@@ -3,8 +3,8 @@ import functools
 import streamlit as st
 from sqlalchemy import text
 
-from activity_log import log_activity
-from db_utils import get_connection
+from asbo.core.activity_logger import log_activity
+from asbo.core.database import get_connection
 
 try:
     import bcrypt as _bcrypt

@@ -1,11 +1,15 @@
+import _asbo_bootstrap  # noqa: F401  (puts src/ on sys.path)
 from datetime import date, datetime, timedelta
 
 import pandas as pd
 import streamlit as st
 
-from db_utils import run_query
-from auth import require_login, has_role, PERMISSION_MSG
-from ui_style import apply_global_style, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
+from asbo.core.database import run_query
+from asbo.core.auth import require_login
+from asbo.core.permissions import PERMISSION_MSG, has_role
+from asbo.ui.layout import render_page_header, render_section_header
+from asbo.ui.navigation import render_grouped_sidebar_nav, render_top_nav
+from asbo.ui.styles import apply_global_style
 
 
 st.set_page_config(

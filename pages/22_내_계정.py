@@ -1,16 +1,13 @@
+import _asbo_bootstrap  # noqa: F401  (puts src/ on sys.path)
 import streamlit as st
 from sqlalchemy import text
 
-from activity_log import log_activity
-from auth import get_current_user, get_password_hash, require_login, verify_password
-from db_utils import get_connection
-from ui_style import (
-    apply_global_style,
-    render_grouped_sidebar_nav,
-    render_page_header,
-    render_section_header,
-    render_top_nav,
-)
+from asbo.core.activity_logger import log_activity
+from asbo.core.auth import get_current_user, get_password_hash, require_login, verify_password
+from asbo.core.database import get_connection
+from asbo.ui.layout import render_page_header, render_section_header
+from asbo.ui.navigation import render_grouped_sidebar_nav, render_top_nav
+from asbo.ui.styles import apply_global_style
 
 st.set_page_config(
     page_title="ASBO 내 계정",

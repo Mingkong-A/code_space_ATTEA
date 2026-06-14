@@ -1,8 +1,8 @@
+"""Database connection and query helpers for ASBO."""
 import logging
 
 import pandas as pd
 import streamlit as st
-
 
 logger = logging.getLogger(__name__)
 
@@ -16,7 +16,7 @@ def run_query(
     query: str,
     error_message: str = "데이터베이스 연결 또는 조회 중 오류가 발생했습니다.",
     ttl: int = 0,
-):
+) -> pd.DataFrame:
     """Execute a SQL query and return a DataFrame.
 
     Pass ttl>0 (seconds) only for read-only queries whose results can be

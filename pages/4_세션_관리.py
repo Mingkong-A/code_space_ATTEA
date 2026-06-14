@@ -1,3 +1,4 @@
+import _asbo_bootstrap  # noqa: F401  (puts src/ on sys.path)
 from datetime import date
 
 import pandas as pd
@@ -5,15 +6,15 @@ import streamlit as st
 from google import genai
 from sqlalchemy import text
 
-from db_utils import get_connection, run_query
-from session_detail.session_detail import (
-    GEMINI_SUMMARY_MODEL,
-    get_gemini_error_message,
-    show_session_detail,
-)
-from activity_log import log_activity
-from auth import require_login, has_role, PERMISSION_MSG
-from ui_style import apply_global_style, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
+from asbo.core.database import get_connection, run_query
+from asbo.features.session_detail import show_session_detail
+from asbo.services.gemini_service import GEMINI_MODEL as GEMINI_SUMMARY_MODEL, get_gemini_error_message
+from asbo.core.activity_logger import log_activity
+from asbo.core.auth import require_login
+from asbo.core.permissions import PERMISSION_MSG, has_role
+from asbo.ui.layout import render_page_header, render_section_header
+from asbo.ui.navigation import render_grouped_sidebar_nav, render_top_nav
+from asbo.ui.styles import apply_global_style
 
 
 st.set_page_config(

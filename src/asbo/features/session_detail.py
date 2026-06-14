@@ -1,17 +1,18 @@
 import pandas as pd
 import streamlit as st
-from google import genai
 from sqlalchemy import text
 
-from activity_log import log_activity
-from auth import has_role, PERMISSION_MSG
-from db_utils import get_connection, run_query
-from ui_style import (
-    danger_notice,
-    format_ingredient_quantity,
-    render_page_header,
-    render_section_header,
+from asbo.core.activity_logger import log_activity
+from asbo.core.database import get_connection, run_query
+from asbo.core.permissions import has_role, PERMISSION_MSG
+from asbo.services.gemini_service import (
+    GEMINI_MODEL as GEMINI_SUMMARY_MODEL,
+    call_gemini,
+    get_gemini_error_message,
 )
+from asbo.ui.components import danger_notice
+from asbo.ui.layout import render_page_header, render_section_header
+from asbo.utils.formatters import format_ingredient_quantity
 
 
 STATUS_LABELS = {
@@ -667,9 +668,6 @@ def remove_session_recipe(session_id, recipe_id):
         return False
 
 
-GEMINI_SUMMARY_MODEL = "gemini-3.5-flash"
-
-
 def build_session_preparation_prompt(
     baking_session,
     session_recipes_df,
@@ -750,67 +748,12 @@ def generate_session_preparation_summary(
     session_recipes_df,
     required_ingredients_df,
 ):
-    client = genai.Client(api_key=api_key)
     prompt = build_session_preparation_prompt(
         baking_session,
         session_recipes_df,
         required_ingredients_df,
     )
-    response = client.models.generate_content(
-        model=GEMINI_SUMMARY_MODEL,
-        contents=prompt,
-    )
-    summary = (response.text or "").strip()
-
-    if not summary:
-        raise RuntimeError("Gemini returned an empty response.")
-
-    return summary
-
-
-def get_gemini_error_message(error, api_key=None):
-    error_message = str(error).strip()
-    if api_key:
-        error_message = error_message.replace(str(api_key), "[REDACTED]")
-    error_text = error_message.lower()
-    status_code = getattr(error, "status_code", None)
-    error_code = getattr(error, "code", None)
-
-    if status_code in (401, 403) or error_code in (401, 403):
-        return (
-            "Gemini API 인증 또는 사용 권한을 확인할 수 없습니다. "
-            "Google AI Studio에서 키가 활성 상태인지 확인하고, "
-            "노출된 키라면 새 키로 교체해 주세요."
-        )
-
-    if status_code == 429 or error_code == 429 or "resource_exhausted" in error_text:
-        return (
-            "Gemini API 사용 한도에 도달했습니다. "
-            "잠시 후 다시 시도하거나 프로젝트 할당량을 확인해 주세요."
-        )
-
-    if status_code == 404 or error_code == 404 or "not_found" in error_text:
-        return (
-            "현재 프로젝트에서 요청한 Gemini 모델을 사용할 수 없습니다. "
-            "모델 접근 권한과 지원 지역을 확인해 주세요."
-        )
-
-    if (
-        status_code == 400
-        or error_code == 400
-        or "api key not valid" in error_text
-        or "invalid_argument" in error_text
-    ):
-        return (
-            "Gemini API 키가 유효하지 않거나 요청 설정이 올바르지 않습니다. "
-            "Google AI Studio에서 새 키를 발급해 다시 설정해 주세요."
-        )
-
-    safe_error_message = error_message.replace("\n", " ")[:500]
-    if safe_error_message:
-        return f"Gemini API 호출에 실패했습니다: {safe_error_message}"
-
-    return "Gemini API 호출에 실패했습니다. 잠시 후 다시 시도해 주세요."
+    return call_gemini(api_key, prompt)
 
 
 def load_session_completion_usage(session_id: int):
@@ -929,10 +872,9 @@ def generate_session_completion_summary(
     used_ingredients_df,
     total_estimated_cost,
 ):
-    client = genai.Client(api_key=api_key)
-    response = client.models.generate_content(
-        model=GEMINI_SUMMARY_MODEL,
-        contents=build_session_completion_prompt(
+    return call_gemini(
+        api_key,
+        build_session_completion_prompt(
             baking_session,
             session_members_df,
             session_recipes_df,
@@ -940,12 +882,6 @@ def generate_session_completion_summary(
             total_estimated_cost,
         ),
     )
-    summary = (response.text or "").strip()
-
-    if not summary:
-        raise RuntimeError("Gemini returned an empty response.")
-
-    return summary
 
 
 def show_session_detail(session_id: int):

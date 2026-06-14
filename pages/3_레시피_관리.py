@@ -1,13 +1,17 @@
+import _asbo_bootstrap  # noqa: F401  (puts src/ on sys.path)
 import pandas as pd
 import streamlit as st
-from google import genai
 from sqlalchemy import text
 
-from activity_log import log_activity
-from db_utils import get_connection, run_query
-from recipe_detail.recipe_detail import show_recipe_detail
-from auth import require_login, has_role, PERMISSION_MSG
-from ui_style import apply_global_style, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
+from asbo.core.activity_logger import log_activity
+from asbo.core.auth import require_login
+from asbo.core.permissions import PERMISSION_MSG, has_role
+from asbo.core.database import get_connection, run_query
+from asbo.features.recipe_detail import show_recipe_detail
+from asbo.services.gemini_service import call_gemini, get_gemini_error_message
+from asbo.ui.layout import render_page_header, render_section_header
+from asbo.ui.navigation import render_grouped_sidebar_nav, render_top_nav
+from asbo.ui.styles import apply_global_style
 
 
 st.set_page_config(
@@ -48,7 +52,6 @@ def load_recipes():
     )
 
 
-GEMINI_RECOMMENDATION_MODEL = "gemini-3.5-flash"
 RECOMMENDATION_STATUS_ORDER = {
     "바로 가능": 0,
     "거의 가능": 1,
@@ -264,52 +267,8 @@ def build_recipe_recommendation_prompt(summary_df, detail_df):
 """.strip()
 
 
-def generate_recipe_recommendation_reason(
-    api_key,
-    summary_df,
-    detail_df,
-):
-    client = genai.Client(api_key=api_key)
-    response = client.models.generate_content(
-        model=GEMINI_RECOMMENDATION_MODEL,
-        contents=build_recipe_recommendation_prompt(
-            summary_df,
-            detail_df,
-        ),
-    )
-    result = (response.text or "").strip()
-
-    if not result:
-        raise RuntimeError("Gemini returned an empty response.")
-
-    return result
-
-
-def get_safe_gemini_error_message(error, api_key=None):
-    error_message = str(error).strip()
-    if api_key:
-        error_message = error_message.replace(str(api_key), "[REDACTED]")
-
-    status_code = getattr(error, "status_code", None)
-    error_code = getattr(error, "code", None)
-    error_text = error_message.lower()
-
-    if status_code in (401, 403) or error_code in (401, 403):
-        return "Gemini API 인증 또는 사용 권한을 확인해 주세요."
-    if status_code == 429 or error_code == 429:
-        return "Gemini API 사용 한도에 도달했습니다. 잠시 후 다시 시도해 주세요."
-    if status_code == 404 or error_code == 404:
-        return "현재 프로젝트에서 요청한 Gemini 모델을 사용할 수 없습니다."
-    if status_code == 400 or error_code == 400:
-        return "Gemini API 요청이 올바르지 않습니다. 키와 프로젝트 설정을 확인해 주세요."
-
-    safe_message = error_message.replace("\n", " ")[:500]
-    if "resource_exhausted" in error_text:
-        return "Gemini API 사용 한도에 도달했습니다. 잠시 후 다시 시도해 주세요."
-    if safe_message:
-        return f"Gemini 추천 이유 생성에 실패했습니다: {safe_message}"
-
-    return "Gemini 추천 이유를 생성하는 중 오류가 발생했습니다."
+def generate_recipe_recommendation_reason(api_key, summary_df, detail_df):
+    return call_gemini(api_key, build_recipe_recommendation_prompt(summary_df, detail_df))
 
 
 def add_recipe(name, category, base_unit_count, unit_type):
@@ -748,7 +707,7 @@ else:
                     )
                 except Exception as error:
                     st.error(
-                        get_safe_gemini_error_message(
+                        get_gemini_error_message(
                             error,
                             gemini_api_key,
                         )

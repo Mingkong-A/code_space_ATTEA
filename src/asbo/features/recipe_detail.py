@@ -2,12 +2,9 @@ import pandas as pd
 import streamlit as st
 from sqlalchemy import text
 
-from db_utils import get_connection, run_query
-from ui_style import (
-    danger_notice,
-    render_page_header,
-    render_section_header,
-)
+from asbo.core.database import get_connection, run_query
+from asbo.ui.components import danger_notice
+from asbo.ui.layout import render_page_header, render_section_header
 
 
 RECIPE_CATEGORY_LABELS = {

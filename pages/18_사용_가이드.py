@@ -1,13 +1,10 @@
+import _asbo_bootstrap  # noqa: F401  (puts src/ on sys.path)
 import streamlit as st
 
-from auth import require_login
-from ui_style import (
-    apply_global_style,
-    render_grouped_sidebar_nav,
-    render_page_header,
-    render_section_header,
-    render_top_nav,
-)
+from asbo.core.auth import require_login
+from asbo.ui.layout import render_page_header, render_section_header
+from asbo.ui.navigation import render_grouped_sidebar_nav, render_top_nav
+from asbo.ui.styles import apply_global_style
 
 
 st.set_page_config(

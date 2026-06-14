@@ -1,4 +1,4 @@
-"""Shared activity logging helper for ASBO.
+"""Activity logging helper for ASBO.
 
 All logged-in users generate logs through their actions.
 Only admins can view logs (enforced in the 활동 로그 page).
@@ -11,7 +11,7 @@ Security guarantees:
 import streamlit as st
 from sqlalchemy import text
 
-from db_utils import get_connection
+from asbo.core.database import get_connection
 
 
 def log_activity(

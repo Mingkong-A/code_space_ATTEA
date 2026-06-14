@@ -1,26 +1,15 @@
+import _asbo_bootstrap  # noqa: F401  (puts src/ on sys.path)
 import pandas as pd
 import streamlit as st
 from sqlalchemy import text
 
-from activity_log import log_activity
-from auth import (
-    ADMIN_ONLY_MSG,
-    MEMBER_NOT_FOUND_MSG,
-    can_admin,
-    create_user_account,
-    get_password_hash,
-    require_login,
-    _find_member,
-    _username_exists,
-)
-from db_utils import get_connection, run_query
-from ui_style import (
-    apply_global_style,
-    render_grouped_sidebar_nav,
-    render_page_header,
-    render_section_header,
-    render_top_nav,
-)
+from asbo.core.activity_logger import log_activity
+from asbo.core.auth import MEMBER_NOT_FOUND_MSG, _find_member, _username_exists, create_user_account, get_password_hash, require_login
+from asbo.core.permissions import ADMIN_ONLY_MSG, can_admin
+from asbo.core.database import get_connection, run_query
+from asbo.ui.layout import render_page_header, render_section_header
+from asbo.ui.navigation import render_grouped_sidebar_nav, render_top_nav
+from asbo.ui.styles import apply_global_style
 
 st.set_page_config(
     page_title="ASBO 사용자 관리",

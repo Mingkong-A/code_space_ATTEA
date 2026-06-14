@@ -1,14 +1,14 @@
+import _asbo_bootstrap  # noqa: F401  (puts src/ on sys.path)
 import pandas as pd
 import streamlit as st
-from google import genai
 
-from db_utils import run_query
-from session_detail.session_detail import (
-    GEMINI_SUMMARY_MODEL,
-    get_gemini_error_message,
-)
-from auth import require_login
-from ui_style import apply_global_style, format_ingredient_quantity, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
+from asbo.core.database import run_query
+from asbo.services.gemini_service import call_gemini, get_gemini_error_message
+from asbo.core.auth import require_login
+from asbo.ui.layout import render_page_header, render_section_header
+from asbo.ui.navigation import render_grouped_sidebar_nav, render_top_nav
+from asbo.ui.styles import apply_global_style
+from asbo.utils.formatters import format_ingredient_quantity
 
 
 st.set_page_config(
@@ -186,15 +186,7 @@ def build_reorder_priority_prompt(reorder_df, top_usage_df):
 
 
 def generate_reorder_priority(api_key, reorder_df, top_usage_df):
-    client = genai.Client(api_key=api_key)
-    response = client.models.generate_content(
-        model=GEMINI_SUMMARY_MODEL,
-        contents=build_reorder_priority_prompt(reorder_df, top_usage_df),
-    )
-    advice = (response.text or "").strip()
-    if not advice:
-        raise RuntimeError("Gemini returned an empty response.")
-    return advice
+    return call_gemini(api_key, build_reorder_priority_prompt(reorder_df, top_usage_df))
 
 
 inventory_df = load_inventory_usage_summary()
