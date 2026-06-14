@@ -11,6 +11,8 @@ from session_detail.session_detail import (
     get_gemini_error_message,
     show_session_detail,
 )
+from activity_log import log_activity
+from auth import require_login, has_role, PERMISSION_MSG
 from ui_style import apply_global_style, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
 
 
@@ -21,6 +23,7 @@ st.set_page_config(
 )
 
 apply_global_style()
+require_login()
 render_grouped_sidebar_nav(active_page="Sessions")
 render_top_nav("Sessions")
 
@@ -593,7 +596,11 @@ else:
         "ATTEA 베이킹 일정을 등록하고 참여 부원, 레시피와 필요 재료를 관리합니다.",
     )
 
+    _can_write = has_role("admin", "manager")
+
     render_section_header("신규 세션 등록")
+    if not _can_write:
+        st.info(PERMISSION_MSG)
 
     prefill_recipe_id = st.session_state.get(
         "prefill_session_recipe_id"
@@ -698,9 +705,10 @@ else:
             submitted_session = st.form_submit_button(
                 "세션 등록",
                 type="primary",
+                disabled=not _can_write,
             )
 
-            if submitted_session:
+            if submitted_session and _can_write:
                 if not new_title.strip():
                     st.error("세션명을 입력해 주세요.")
                 elif (
@@ -735,6 +743,11 @@ else:
                     ),
                 ):
                     clear_session_prefill()
+                    log_activity(
+                        "session_created",
+                        target_table="baking_sessions",
+                        description=f"'{new_title.strip()}' 세션 생성, 날짜: {new_session_date}",
+                    )
                     st.session_state["session_add_success"] = (
                         "새 베이킹 세션이 등록되었으며 전달된 레시피 계획도 "
                         "함께 저장되었습니다."
@@ -1082,6 +1095,8 @@ else:
 
     st.divider()
     render_section_header("기존 세션 복사")
+    if not _can_write:
+        st.info(PERMISSION_MSG)
     st.info(
         "선택한 세션의 레시피와 참여 부원만 새 세션에 복사합니다. "
         "새 세션은 항상 예정 상태로 생성되며 재고 차감 이력과 완료 정보는 복사하지 않습니다."
@@ -1217,9 +1232,10 @@ else:
             submitted_copy = st.form_submit_button(
                 "예정 세션으로 복사",
                 type="primary",
+                disabled=not _can_write,
             )
 
-            if submitted_copy:
+            if submitted_copy and _can_write:
                 if not copied_session_title.strip():
                     st.error("새 세션명을 입력해 주세요.")
                 else:
@@ -1235,6 +1251,12 @@ else:
                         ),
                     )
                     if copy_success:
+                        log_activity(
+                            "session_copied",
+                            target_table="baking_sessions",
+                            target_id=str(new_session_id),
+                            description=f"'{source_session['title']}' → '{copied_session_title.strip()}' 세션 복사",
+                        )
                         st.session_state["session_copy_success"] = {
                             "id": new_session_id,
                             "title": copied_session_title.strip(),

@@ -4,6 +4,7 @@ import pandas as pd
 import streamlit as st
 
 from db_utils import run_query
+from auth import require_login, has_role, PERMISSION_MSG
 from ui_style import apply_global_style, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
 
 
@@ -14,6 +15,7 @@ st.set_page_config(
 )
 
 apply_global_style()
+require_login()
 render_grouped_sidebar_nav(active_page="Export Center")
 render_top_nav("Export Center")
 
@@ -21,6 +23,10 @@ render_page_header(
     "데이터 내보내기 / 백업 센터",
     "ASBO의 주요 운영 데이터를 조회하고 Excel에서 바로 열 수 있는 CSV 형식으로 내려받습니다.",
 )
+
+if not has_role("admin", "manager"):
+    st.info(PERMISSION_MSG)
+    st.stop()
 
 TRANSACTION_DATE_COLUMNS = (
     "created_at",

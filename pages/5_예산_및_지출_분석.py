@@ -5,6 +5,8 @@ import streamlit as st
 from sqlalchemy import text
 
 from db_utils import get_connection, run_query
+from activity_log import log_activity
+from auth import require_login, has_role, PERMISSION_MSG
 from ui_style import apply_global_style, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
 
 
@@ -15,6 +17,7 @@ st.set_page_config(
 )
 
 apply_global_style()
+require_login()
 render_grouped_sidebar_nav(active_page="Budget")
 render_top_nav("Budget")
 
@@ -574,132 +577,153 @@ if "monthly_budget_success" in st.session_state:
     st.success(st.session_state.pop("monthly_budget_success"))
 
 render_section_header("수입 등록")
-st.info(
-    "회비, 지원금, 행사 수익 등 실제로 확보된 수입만 등록합니다. "
-    "등록된 수입은 현재 예산 잔액에 반영됩니다."
-)
 
-with st.form("income_registration_form", clear_on_submit=True):
-    income_col1, income_col2 = st.columns(2)
-    with income_col1:
-        income_amount = st.number_input(
-            "수입 금액",
-            min_value=0.0,
-            value=0.0,
-            step=1000.0,
-        )
-    with income_col2:
-        income_type = st.selectbox(
-            "수입 유형",
-            options=INCOME_TYPES,
-        )
-    income_memo = st.text_input(
-        "설명 또는 메모",
-        placeholder="예: 6월 회비",
-    )
-    submitted_income = st.form_submit_button(
-        "수입 등록",
-        type="primary",
+if not has_role("admin", "manager"):
+    st.info(PERMISSION_MSG)
+else:
+    st.info(
+        "회비, 지원금, 행사 수익 등 실제로 확보된 수입만 등록합니다. "
+        "등록된 수입은 현재 예산 잔액에 반영됩니다."
     )
 
-    if submitted_income:
-        if income_amount <= 0:
-            st.error("수입 금액은 0원보다 커야 합니다.")
-        elif register_income(
-            income_amount,
-            income_type,
-            income_memo,
-        ):
-            st.session_state["income_registration_success"] = (
-                f"{income_type} 수입 {income_amount:,.0f}원이 등록되었습니다."
+    with st.form("income_registration_form", clear_on_submit=True):
+        income_col1, income_col2 = st.columns(2)
+        with income_col1:
+            income_amount = st.number_input(
+                "수입 금액",
+                min_value=0.0,
+                value=0.0,
+                step=1000.0,
             )
-            st.rerun()
+        with income_col2:
+            income_type = st.selectbox(
+                "수입 유형",
+                options=INCOME_TYPES,
+            )
+        income_memo = st.text_input(
+            "설명 또는 메모",
+            placeholder="예: 6월 회비",
+        )
+        submitted_income = st.form_submit_button(
+            "수입 등록",
+            type="primary",
+        )
+
+        if submitted_income:
+            if income_amount <= 0:
+                st.error("수입 금액은 0원보다 커야 합니다.")
+            elif register_income(
+                income_amount,
+                income_type,
+                income_memo,
+            ):
+                log_activity(
+                    "income_registered",
+                    target_table="transactions",
+                    description=f"{income_type} {income_amount:,.0f}원 수입 등록",
+                )
+                st.session_state["income_registration_success"] = (
+                    f"{income_type} 수입 {income_amount:,.0f}원이 등록되었습니다."
+                )
+                st.rerun()
 
 
 date_column = get_transaction_date_column()
 today = date.today()
+# Initialise with defaults so viewer-path code that references these vars is safe
+selected_budget_year = today.year
+selected_budget_month = today.month
 
 st.divider()
 render_section_header("월별 예산 목표 관리")
-st.info(
-    "연도와 월별 예산 목표를 저장합니다. 같은 연도와 월을 다시 저장하면 "
-    "기존 목표 금액과 메모가 갱신됩니다."
-)
 
-budget_selector_columns = st.columns(2)
-with budget_selector_columns[0]:
-    selected_budget_year = st.number_input(
-        "예산 연도",
-        min_value=2000,
-        max_value=2100,
-        value=today.year,
-        step=1,
-        key="monthly_budget_year",
-    )
-with budget_selector_columns[1]:
-    selected_budget_month = st.selectbox(
-        "예산 월",
-        options=list(range(1, 13)),
-        index=today.month - 1,
-        format_func=lambda value: f"{value}월",
-        key="monthly_budget_month",
+if not has_role("admin", "manager"):
+    st.info(PERMISSION_MSG)
+else:
+    st.info(
+        "연도와 월별 예산 목표를 저장합니다. 같은 연도와 월을 다시 저장하면 "
+        "기존 목표 금액과 메모가 갱신됩니다."
     )
 
-selected_budget_df = load_monthly_budget(
-    selected_budget_year,
-    selected_budget_month,
-)
-existing_budget = float(
-    get_scalar(selected_budget_df, "total_budget", 0)
-)
-existing_budget_memo = str(
-    get_scalar(selected_budget_df, "memo", "") or ""
-)
+    budget_selector_columns = st.columns(2)
+    with budget_selector_columns[0]:
+        selected_budget_year = st.number_input(
+            "예산 연도",
+            min_value=2000,
+            max_value=2100,
+            value=today.year,
+            step=1,
+            key="monthly_budget_year",
+        )
+    with budget_selector_columns[1]:
+        selected_budget_month = st.selectbox(
+            "예산 월",
+            options=list(range(1, 13)),
+            index=today.month - 1,
+            format_func=lambda value: f"{value}월",
+            key="monthly_budget_month",
+        )
 
-with st.form(
-    f"monthly_budget_form_{int(selected_budget_year)}_"
-    f"{int(selected_budget_month)}"
-):
-    total_budget_input = st.number_input(
-        "월 예산 목표",
-        min_value=0.0,
-        value=existing_budget,
-        step=10000.0,
-        key=(
-            f"monthly_budget_amount_{int(selected_budget_year)}_"
-            f"{int(selected_budget_month)}"
-        ),
-        help="0원보다 큰 예산 목표를 입력해 주세요.",
+    selected_budget_df = load_monthly_budget(
+        selected_budget_year,
+        selected_budget_month,
     )
-    budget_memo_input = st.text_input(
-        "예산 메모",
-        value=existing_budget_memo,
-        key=(
-            f"monthly_budget_memo_{int(selected_budget_year)}_"
-            f"{int(selected_budget_month)}"
-        ),
-        placeholder="예: 6월 정기 활동 운영 예산",
+    existing_budget = float(
+        get_scalar(selected_budget_df, "total_budget", 0)
     )
-    submitted_monthly_budget = st.form_submit_button(
-        "월별 예산 목표 저장",
-        type="primary",
+    existing_budget_memo = str(
+        get_scalar(selected_budget_df, "memo", "") or ""
     )
 
-    if submitted_monthly_budget:
-        if total_budget_input <= 0:
-            st.error("월 예산 목표는 0원보다 커야 합니다.")
-        elif save_monthly_budget(
-            selected_budget_year,
-            selected_budget_month,
-            total_budget_input,
-            budget_memo_input,
-        ):
-            st.session_state["monthly_budget_success"] = (
-                f"{int(selected_budget_year)}년 "
-                f"{int(selected_budget_month)}월 예산 목표 "
-                f"{total_budget_input:,.0f}원이 저장되었습니다."
-            )
-            st.rerun()
+    with st.form(
+        f"monthly_budget_form_{int(selected_budget_year)}_"
+        f"{int(selected_budget_month)}"
+    ):
+        total_budget_input = st.number_input(
+            "월 예산 목표",
+            min_value=0.0,
+            value=existing_budget,
+            step=10000.0,
+            key=(
+                f"monthly_budget_amount_{int(selected_budget_year)}_"
+                f"{int(selected_budget_month)}"
+            ),
+            help="0원보다 큰 예산 목표를 입력해 주세요.",
+        )
+        budget_memo_input = st.text_input(
+            "예산 메모",
+            value=existing_budget_memo,
+            key=(
+                f"monthly_budget_memo_{int(selected_budget_year)}_"
+                f"{int(selected_budget_month)}"
+            ),
+            placeholder="예: 6월 정기 활동 운영 예산",
+        )
+        submitted_monthly_budget = st.form_submit_button(
+            "월별 예산 목표 저장",
+            type="primary",
+        )
+
+        if submitted_monthly_budget:
+            if total_budget_input <= 0:
+                st.error("월 예산 목표는 0원보다 커야 합니다.")
+            elif save_monthly_budget(
+                selected_budget_year,
+                selected_budget_month,
+                total_budget_input,
+                budget_memo_input,
+            ):
+                log_activity(
+                    "budget_saved",
+                    target_table="monthly_budgets",
+                    description=f"{int(selected_budget_year)}년 {int(selected_budget_month)}월 예산 목표 {total_budget_input:,.0f}원 저장",
+                )
+                st.session_state["monthly_budget_success"] = (
+                    f"{int(selected_budget_year)}년 "
+                    f"{int(selected_budget_month)}월 예산 목표 "
+                    f"{total_budget_input:,.0f}원이 저장되었습니다."
+                )
+                st.rerun()
 
 metrics_df = load_budget_metrics(date_column)
 recent_transactions_df = load_recent_transactions(date_column)

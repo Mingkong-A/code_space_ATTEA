@@ -3,6 +3,7 @@ from html import escape
 from pathlib import Path
 
 import streamlit as st
+from activity_log import log_activity
 
 
 def apply_global_style():
@@ -640,20 +641,55 @@ def _grouped_navigation_items():
     ]
 
 
+_NAV_ROLE_LABELS = {"admin": "관리자", "manager": "운영진", "viewer": "열람"}
+
+
+def _admin_navigation_items():
+    """Navigation groups shown only to admin users."""
+    return [
+        (
+            "시스템 관리",
+            [
+                (
+                    "User Management",
+                    "사용자 관리",
+                    "pages/20_사용자_관리.py",
+                    "/사용자_관리",
+                ),
+                (
+                    "Activity Log",
+                    "활동 로그",
+                    "pages/21_활동_로그.py",
+                    "/활동_로그",
+                ),
+            ],
+        ),
+    ]
+
+
 def render_grouped_top_nav(active_page: str):
     """Top nav: st.popover click-dropdowns + st.page_link routing (Streamlit-native)."""
     project_root = Path(__file__).resolve().parent
 
+    is_logged_in = "user_id" in st.session_state
+    is_admin = st.session_state.get("role") == "admin"
+    _nav_source = (
+        _grouped_navigation_items()
+        + (_admin_navigation_items() if is_admin else [])
+    )
+
     label_map = {
         key: label
-        for _, items in _grouped_navigation_items()
+        for _, items in _nav_source
         for key, label, _, _ in items
     }
+    if is_logged_in:
+        label_map["My Account"] = "내 계정"
     current_label = label_map.get(active_page, "ASBO")
 
     # Only include groups that have at least one existing page file
     available_groups = []
-    for group_name, items in _grouped_navigation_items():
+    for group_name, items in _nav_source:
         reachable = [
             (k, l, p) for k, l, p, _ in items
             if (project_root / p).exists()
@@ -663,8 +699,11 @@ def render_grouped_top_nav(active_page: str):
 
     n = len(available_groups)
 
-    # Layout: brand(2) | n group popovers(1.2 each) | current-page badge(2.2)
-    cols = st.columns([2] + [1.2] * n + [2.2])
+    # Layout: brand(2) | n group popovers(1.2 each) | badge(1.6) | user(1.4 if logged in)
+    if is_logged_in:
+        cols = st.columns([2] + [1.2] * n + [1.6, 1.4])
+    else:
+        cols = st.columns([2] + [1.2] * n + [2.2])
 
     # Brand — also embeds #asbo-nav-row so CSS :has() can target this block
     with cols[0]:
@@ -691,13 +730,41 @@ def render_grouped_top_nav(active_page: str):
                     )
 
     # Current page badge
-    with cols[-1]:
+    badge_col = cols[-2] if is_logged_in else cols[-1]
+    with badge_col:
         st.markdown(
             '<div class="asbo-nav-badge-wrap">'
             f'<span class="asbo-current-page">{escape(current_label)}</span>'
             '</div>',
             unsafe_allow_html=True,
         )
+
+    # User info + logout popover (only when logged in)
+    if is_logged_in:
+        display_name = st.session_state.get("display_name", "사용자")
+        role = st.session_state.get("role", "viewer")
+        role_label = _NAV_ROLE_LABELS.get(role, role)
+        with cols[-1]:
+            with st.popover(display_name[:12], use_container_width=True):
+                st.caption(f"역할: {role_label}")
+                if (project_root / "pages/22_내_계정.py").exists():
+                    st.page_link("pages/22_내_계정.py", label="내 계정")
+                if is_admin and (project_root / "pages/20_사용자_관리.py").exists():
+                    st.page_link("pages/20_사용자_관리.py", label="사용자 관리")
+                st.divider()
+                if st.button(
+                    "로그아웃",
+                    key="asbo_nav_logout",
+                    use_container_width=True,
+                ):
+                    log_activity(
+                        "logout",
+                        target_table="app_users",
+                        description=f"{st.session_state.get('display_name', '')} 로그아웃",
+                    )
+                    for key in ("user_id", "username", "display_name", "role", "member_id"):
+                        st.session_state.pop(key, None)
+                    st.rerun()
 
 
 def render_grouped_sidebar_nav(active_page: str):

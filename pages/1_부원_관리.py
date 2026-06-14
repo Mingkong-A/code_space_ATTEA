@@ -2,6 +2,7 @@ import streamlit as st
 from sqlalchemy import text
 
 from db_utils import get_connection, run_query
+from auth import require_login, has_role, PERMISSION_MSG
 from ui_style import (
     apply_global_style,
     danger_notice,
@@ -18,6 +19,7 @@ st.set_page_config(
 )
 
 apply_global_style()
+require_login()
 render_grouped_sidebar_nav(active_page="Members")
 render_top_nav("Members")
 
@@ -126,62 +128,65 @@ if st.session_state.pop("reset_member_delete_confirmation", False):
 
 render_section_header("신규 부원 등록")
 
-with st.expander("부원 추가하기", expanded=False):
-    with st.form("add_member_form", clear_on_submit=True):
-        input_col1, input_col2 = st.columns(2)
+if not has_role("admin", "manager"):
+    st.info(PERMISSION_MSG)
+else:
+    with st.expander("부원 추가하기", expanded=False):
+        with st.form("add_member_form", clear_on_submit=True):
+            input_col1, input_col2 = st.columns(2)
 
-        with input_col1:
-            name = st.text_input("이름")
-            student_id = st.text_input("학번")
+            with input_col1:
+                name = st.text_input("이름")
+                student_id = st.text_input("학번")
 
-        with input_col2:
-            role = st.selectbox(
-                "역할",
-                ["부원", "회장", "부회장", "총무", "운영진"]
-            )
-
-        score_col1, score_col2 = st.columns(2)
-
-        with score_col1:
-            pastry_score = st.number_input(
-                "제과 숙련도",
-                min_value=0.0,
-                max_value=100.0,
-                value=0.0,
-                step=1.0
-            )
-
-        with score_col2:
-            bakery_score = st.number_input(
-                "제빵 숙련도",
-                min_value=0.0,
-                max_value=100.0,
-                value=0.0,
-                step=1.0
-            )
-
-        submitted = st.form_submit_button("부원 등록", type="primary")
-
-        if submitted:
-            name = name.strip()
-            student_id = student_id.strip()
-
-            if not name:
-                st.error("이름을 입력해 주세요.")
-            elif not student_id:
-                st.error("학번을 입력해 주세요.")
-            else:
-                is_success = add_member(
-                    name=name,
-                    student_id=student_id,
-                    role=role,
-                    pastry_score=pastry_score,
-                    bakery_score=bakery_score
+            with input_col2:
+                role = st.selectbox(
+                    "역할",
+                    ["부원", "회장", "부회장", "총무", "운영진"]
                 )
 
-                if is_success:
-                    st.session_state["member_add_success"] = "신규 부원 정보가 등록되었습니다."
-                    st.rerun()
+            score_col1, score_col2 = st.columns(2)
+
+            with score_col1:
+                pastry_score = st.number_input(
+                    "제과 숙련도",
+                    min_value=0.0,
+                    max_value=100.0,
+                    value=0.0,
+                    step=1.0
+                )
+
+            with score_col2:
+                bakery_score = st.number_input(
+                    "제빵 숙련도",
+                    min_value=0.0,
+                    max_value=100.0,
+                    value=0.0,
+                    step=1.0
+                )
+
+            submitted = st.form_submit_button("부원 등록", type="primary")
+
+            if submitted:
+                name = name.strip()
+                student_id = student_id.strip()
+
+                if not name:
+                    st.error("이름을 입력해 주세요.")
+                elif not student_id:
+                    st.error("학번을 입력해 주세요.")
+                else:
+                    is_success = add_member(
+                        name=name,
+                        student_id=student_id,
+                        role=role,
+                        pastry_score=pastry_score,
+                        bakery_score=bakery_score
+                    )
+
+                    if is_success:
+                        st.session_state["member_add_success"] = "신규 부원 정보가 등록되었습니다."
+                        st.rerun()
 
 
 st.divider()
@@ -193,37 +198,40 @@ if raw_df.empty:
 else:
     render_section_header("부원 삭제")
 
-    with st.expander("부원 삭제하기", expanded=False):
-        label_map = {}
+    if not has_role("admin", "manager"):
+        st.info(PERMISSION_MSG)
+    else:
+        with st.expander("부원 삭제하기", expanded=False):
+            label_map = {}
 
-        for _, row in raw_df.iterrows():
-            label_map[row["id"]] = f"{row['name']} ({row['student_id']} / {row['role']})"
+            for _, row in raw_df.iterrows():
+                label_map[row["id"]] = f"{row['name']} ({row['student_id']} / {row['role']})"
 
-        selected_member_id = st.selectbox(
-            "삭제할 부원 선택",
-            options=list(label_map.keys()),
-            format_func=lambda member_id: label_map[member_id]
-        )
+            selected_member_id = st.selectbox(
+                "삭제할 부원 선택",
+                options=list(label_map.keys()),
+                format_func=lambda member_id: label_map[member_id]
+            )
 
-        selected_member = raw_df[raw_df["id"] == selected_member_id].iloc[0]
+            selected_member = raw_df[raw_df["id"] == selected_member_id].iloc[0]
 
-        danger_notice(
-            "부원 삭제",
-            f"{selected_member['name']} 부원의 정보를 삭제합니다. 삭제한 데이터는 복구하기 어렵습니다.",
-        )
+            danger_notice(
+                "부원 삭제",
+                f"{selected_member['name']} 부원의 정보를 삭제합니다. 삭제한 데이터는 복구하기 어렵습니다.",
+            )
 
-        confirm_delete = st.checkbox(
-            "위 부원 정보를 삭제하는 것에 동의합니다.",
-            key="confirm_member_delete",
-        )
+            confirm_delete = st.checkbox(
+                "위 부원 정보를 삭제하는 것에 동의합니다.",
+                key="confirm_member_delete",
+            )
 
-        if st.button("선택한 부원 삭제", disabled=not confirm_delete):
-            is_deleted = delete_member(selected_member_id)
+            if st.button("선택한 부원 삭제", disabled=not confirm_delete):
+                is_deleted = delete_member(selected_member_id)
 
-            if is_deleted:
-                st.session_state["member_delete_success"] = "부원 정보가 삭제되었습니다."
-                st.session_state["reset_member_delete_confirmation"] = True
-                st.rerun()
+                if is_deleted:
+                    st.session_state["member_delete_success"] = "부원 정보가 삭제되었습니다."
+                    st.session_state["reset_member_delete_confirmation"] = True
+                    st.rerun()
 
     display_df = raw_df.drop(columns=["id"]).rename(
         columns={

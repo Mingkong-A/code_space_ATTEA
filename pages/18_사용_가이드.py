@@ -1,5 +1,6 @@
 import streamlit as st
 
+from auth import require_login
 from ui_style import (
     apply_global_style,
     render_grouped_sidebar_nav,
@@ -15,6 +16,7 @@ st.set_page_config(
 )
 
 apply_global_style()
+require_login()
 render_grouped_sidebar_nav(active_page="User Guide")
 render_top_nav("User Guide")
 

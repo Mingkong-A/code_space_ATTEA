@@ -3,6 +3,8 @@ import streamlit as st
 from google import genai
 from sqlalchemy import text
 
+from activity_log import log_activity
+from auth import has_role, PERMISSION_MSG
 from db_utils import get_connection, run_query
 from ui_style import (
     danger_notice,
@@ -974,6 +976,8 @@ def show_session_detail(session_id: int):
         st.session_state["selected_session_id"] = None
         st.rerun()
 
+    _can_write = has_role("admin", "manager")
+
     session_members_df = load_session_members(session_id)
     session_recipes_df = load_session_recipes(session_id)
 
@@ -999,21 +1003,31 @@ def show_session_detail(session_id: int):
     if baking_session["status"] != "completed":
         st.divider()
         render_section_header("세션 완료 처리")
-        danger_notice(
-            "세션 완료 처리",
-            "세션 상태만 완료로 변경합니다. 재고 차감과 거래 내역 생성은 수행되지 않습니다.",
-        )
+        if not _can_write:
+            st.info(PERMISSION_MSG)
+        else:
+            danger_notice(
+                "세션 완료 처리",
+                "세션 상태만 완료로 변경합니다. 재고 차감과 거래 내역 생성은 수행되지 않습니다.",
+            )
         confirm_completion = st.checkbox(
             "재고 차감 없이 세션 상태만 완료로 변경하는 것에 동의합니다.",
             key=f"confirm_session_completion_{session_id}",
+            disabled=not _can_write,
         )
 
-        if st.button(
+        if _can_write and st.button(
             "재고 차감 없이 세션 완료 처리",
             disabled=not confirm_completion,
             key=f"complete_session_{session_id}",
         ):
             if mark_session_completed(session_id):
+                log_activity(
+                    "session_completed",
+                    target_table="baking_sessions",
+                    target_id=str(session_id),
+                    description=f"세션 #{session_id} 완료 처리 (재고 차감 없음)",
+                )
                 st.session_state["session_detail_success"] = (
                     "베이킹 세션이 완료 처리되었습니다. "
                     "재고는 변경되지 않았습니다."
@@ -1022,6 +1036,8 @@ def show_session_detail(session_id: int):
 
     st.divider()
     render_section_header("세션 기본 정보 수정")
+    if not _can_write:
+        st.info(PERMISSION_MSG)
 
     with st.expander("세션 기본 정보 수정하기"):
         status_options = list(STATUS_LABELS.keys())
@@ -1057,9 +1073,9 @@ def show_session_detail(session_id: int):
                     current_memo = baking_session["memo"]
                 updated_memo = st.text_area("메모", value=current_memo)
 
-            submitted_update = st.form_submit_button("세션 기본 정보 수정", type="primary")
+            submitted_update = st.form_submit_button("세션 기본 정보 수정", type="primary", disabled=not _can_write)
 
-            if submitted_update:
+            if submitted_update and _can_write:
                 if not updated_title.strip():
                     st.error("세션명을 입력해 주세요.")
                 else:
@@ -1071,6 +1087,12 @@ def show_session_detail(session_id: int):
                         memo=updated_memo.strip(),
                     )
                     if is_success:
+                        log_activity(
+                            "session_updated",
+                            target_table="baking_sessions",
+                            target_id=str(session_id),
+                            description=f"세션 #{session_id} 기본 정보 수정: '{updated_title.strip()}'",
+                        )
                         st.session_state["session_detail_success"] = (
                             "세션 기본 정보가 수정되었습니다."
                         )
@@ -1078,6 +1100,8 @@ def show_session_detail(session_id: int):
 
     st.divider()
     render_section_header("참여 부원 관리")
+    if not _can_write:
+        st.info(PERMISSION_MSG)
 
     all_members_df = load_members()
     assigned_member_ids = set()
@@ -1130,15 +1154,21 @@ def show_session_detail(session_id: int):
                     options=list(SESSION_ROLE_LABELS.keys()),
                     format_func=lambda role: SESSION_ROLE_LABELS[role],
                 )
-                submitted_member = st.form_submit_button("참여 부원 추가", type="primary")
+                submitted_member = st.form_submit_button("참여 부원 추가", type="primary", disabled=not _can_write)
 
-                if submitted_member:
+                if submitted_member and _can_write:
                     is_success = add_session_member(
                         session_id=session_id,
                         member_id=selected_member_id,
                         role=selected_member_role,
                     )
                     if is_success:
+                        log_activity(
+                            "session_member_added",
+                            target_table="baking_session_members",
+                            target_id=str(session_id),
+                            description=f"세션 #{session_id}에 부원 추가: {member_label_map.get(selected_member_id, str(selected_member_id))}",
+                        )
                         st.session_state["session_detail_success"] = (
                             "참여 부원이 추가되었습니다."
                         )
@@ -1170,7 +1200,7 @@ def show_session_detail(session_id: int):
                 key=f"confirm_remove_session_member_{session_id}",
             )
 
-            if st.button(
+            if _can_write and st.button(
                 "선택한 참여 부원 제거",
                 disabled=not confirm_remove_member,
                 key="remove_session_member_button",
@@ -1180,6 +1210,12 @@ def show_session_detail(session_id: int):
                     member_id=selected_remove_member_id,
                 )
                 if is_success:
+                    log_activity(
+                        "session_member_removed",
+                        target_table="baking_session_members",
+                        target_id=str(session_id),
+                        description=f"세션 #{session_id}에서 부원 제거: {remove_member_label_map.get(selected_remove_member_id, str(selected_remove_member_id))}",
+                    )
                     st.session_state["session_detail_success"] = (
                         "참여 부원이 제거되었습니다."
                     )
@@ -1187,6 +1223,8 @@ def show_session_detail(session_id: int):
 
     st.divider()
     render_section_header("세션 레시피 관리")
+    if not _can_write:
+        st.info(PERMISSION_MSG)
 
     all_recipes_df = load_recipes()
     assigned_recipe_ids = set()
@@ -1242,15 +1280,21 @@ def show_session_detail(session_id: int):
                     value=1,
                     step=1,
                 )
-                submitted_recipe = st.form_submit_button("세션 레시피 추가", type="primary")
+                submitted_recipe = st.form_submit_button("세션 레시피 추가", type="primary", disabled=not _can_write)
 
-                if submitted_recipe:
+                if submitted_recipe and _can_write:
                     is_success = add_session_recipe(
                         session_id=session_id,
                         recipe_id=selected_recipe_id,
                         target_quantity=target_quantity,
                     )
                     if is_success:
+                        log_activity(
+                            "session_recipe_added",
+                            target_table="session_recipes",
+                            target_id=str(session_id),
+                            description=f"세션 #{session_id}에 레시피 추가: {recipe_label_map.get(selected_recipe_id, str(selected_recipe_id))}",
+                        )
                         st.session_state["session_detail_success"] = (
                             "세션 레시피가 추가되었습니다."
                         )
@@ -1282,7 +1326,7 @@ def show_session_detail(session_id: int):
                 key=f"confirm_remove_session_recipe_{session_id}",
             )
 
-            if st.button(
+            if _can_write and st.button(
                 "선택한 세션 레시피 제거",
                 disabled=not confirm_remove_recipe,
                 key="remove_session_recipe_button",
@@ -1292,6 +1336,12 @@ def show_session_detail(session_id: int):
                     recipe_id=selected_remove_recipe_id,
                 )
                 if is_success:
+                    log_activity(
+                        "session_recipe_removed",
+                        target_table="session_recipes",
+                        target_id=str(session_id),
+                        description=f"세션 #{session_id}에서 레시피 제거: {remove_recipe_label_map.get(selected_remove_recipe_id, str(selected_remove_recipe_id))}",
+                    )
                     st.session_state["session_detail_success"] = (
                         "세션 레시피가 제거되었습니다."
                     )
@@ -1626,6 +1676,8 @@ def show_session_detail(session_id: int):
 
     st.divider()
     render_section_header("FEFO 재고 차감 실행")
+    if not _can_write:
+        st.info(PERMISSION_MSG)
 
     deduction_log_status = session_has_deduction_logs(session_id)
     already_deducted = deduction_log_status is True
@@ -1666,11 +1718,11 @@ def show_session_detail(session_id: int):
 
     confirm_fefo_deduction = st.checkbox(
         "실제 재고가 변경되며 이 작업을 되돌릴 수 없음을 확인했습니다.",
-        disabled=deduction_blocked,
+        disabled=not _can_write or deduction_blocked,
         key=f"confirm_fefo_deduction_{session_id}",
     )
 
-    if st.button(
+    if _can_write and st.button(
         "FEFO 방식으로 재고 차감 및 세션 완료",
         disabled=deduction_blocked or not confirm_fefo_deduction,
         type="primary",
@@ -1679,6 +1731,12 @@ def show_session_detail(session_id: int):
         is_success, message = execute_fefo_deduction(session_id)
 
         if is_success:
+            log_activity(
+                "fefo_deducted",
+                target_table="baking_sessions",
+                target_id=str(session_id),
+                description=f"세션 #{session_id} FEFO 재고 차감 실행 완료",
+            )
             st.session_state["session_detail_success"] = message
             st.rerun()
         elif message:

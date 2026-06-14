@@ -4,7 +4,9 @@ import pandas as pd
 import streamlit as st
 from sqlalchemy import text
 
+from activity_log import log_activity
 from db_utils import get_connection, run_query
+from auth import require_login, has_role, PERMISSION_MSG
 from ui_style import (
     apply_global_style,
     danger_notice,
@@ -23,6 +25,7 @@ st.set_page_config(
 )
 
 apply_global_style()
+require_login()
 render_grouped_sidebar_nav(active_page="Ingredients")
 render_top_nav("Ingredients")
 
@@ -515,7 +518,11 @@ if "stock_delete_success" in st.session_state:
 ingredient_raw_df = load_ingredient_master()
 stock_raw_df = load_stock_batches()
 
+_can_write = has_role("admin", "manager")
+
 render_section_header("재료별 발주 기준 관리")
+if not _can_write:
+    st.info(PERMISSION_MSG)
 st.info(
     "재료별 최소 재고 기준과 구매 시 권장 발주 수량을 관리합니다. "
     "사용 가능 재고는 수량이 0보다 크고 유통기한이 지나지 않은 배치만 합산합니다."
@@ -620,13 +627,20 @@ else:
         submitted_threshold = st.form_submit_button(
             "발주 기준 저장",
             type="primary",
+            disabled=not _can_write,
         )
-        if submitted_threshold:
+        if submitted_threshold and _can_write:
             if update_ingredient_reorder_threshold(
                 selected_threshold_ingredient_id,
                 edited_min_stock_quantity,
                 edited_reorder_quantity,
             ):
+                log_activity(
+                    "reorder_threshold_updated",
+                    target_table="ingredient_master",
+                    target_id=str(selected_threshold_ingredient_id),
+                    description=f"{selected_threshold_row['ingredient_name']} 발주 기준 저장 (최소: {edited_min_stock_quantity}, 권장: {edited_reorder_quantity})",
+                )
                 st.session_state["reorder_threshold_success"] = (
                     "재료의 최소 재고 기준과 권장 발주 수량이 저장되었습니다."
                 )
@@ -635,6 +649,8 @@ else:
 st.divider()
 
 render_section_header("재료 구매 등록")
+if not _can_write:
+    st.info(PERMISSION_MSG)
 st.info(
     "새로 구매한 재료를 재고에 추가하고 동일한 금액을 지출 거래로 기록합니다."
 )
@@ -810,7 +826,7 @@ else:
         f"{float(total_purchase_cost):,.0f}원",
     )
 
-    if st.button(
+    if _can_write and st.button(
         "재고 및 지출 내역 함께 등록",
         type="primary",
         key="register_ingredient_purchase",
@@ -831,6 +847,15 @@ else:
             )
 
             if is_success:
+                log_activity(
+                    "purchase_registered",
+                    target_table="stock_batches",
+                    description=(
+                        f"{selected_purchase_ingredient['name']} "
+                        f"{purchased_quantity}{selected_purchase_ingredient['unit']} 구매, "
+                        f"금액: {total_purchase_cost:,.0f}원"
+                    ),
+                )
                 clear_purchase_prefill()
                 st.session_state["purchase_registration_success"] = (
                     "재고 배치와 구매 지출 내역이 함께 등록되었습니다."
@@ -840,6 +865,8 @@ else:
 st.divider()
 
 render_section_header("재고 배치 등록 및 수정")
+if not _can_write:
+    st.info(PERMISSION_MSG)
 
 if ingredient_raw_df.empty:
     st.info("재고를 등록하려면 먼저 재료 마스터 데이터가 필요합니다.")
@@ -877,9 +904,9 @@ else:
                     step=1.0
                 )
 
-            submitted_add_stock = st.form_submit_button("재고 등록", type="primary")
+            submitted_add_stock = st.form_submit_button("재고 등록", type="primary", disabled=not _can_write)
 
-            if submitted_add_stock:
+            if submitted_add_stock and _can_write:
                 is_success = add_stock_batch(
                     ingredient_id=selected_ingredient_id,
                     expiration_date=new_expiration_date,
@@ -887,6 +914,14 @@ else:
                 )
 
                 if is_success:
+                    log_activity(
+                        "stock_added",
+                        target_table="stock_batches",
+                        description=(
+                            f"{ingredient_label_map.get(selected_ingredient_id, str(selected_ingredient_id))} "
+                            f"재고 추가, 수량: {new_current_quantity}, 유통기한: {new_expiration_date}"
+                        ),
+                    )
                     st.session_state["stock_add_success"] = "신규 재고 배치가 등록되었습니다."
                     st.rerun()
 
@@ -927,9 +962,9 @@ else:
                         step=1.0
                     )
 
-                submitted_update_stock = st.form_submit_button("재고 수정", type="primary")
+                submitted_update_stock = st.form_submit_button("재고 수정", type="primary", disabled=not _can_write)
 
-                if submitted_update_stock:
+                if submitted_update_stock and _can_write:
                     is_success = update_stock_batch(
                         stock_id=selected_stock_id,
                         expiration_date=updated_expiration_date,
@@ -937,6 +972,15 @@ else:
                     )
 
                     if is_success:
+                        log_activity(
+                            "stock_updated",
+                            target_table="stock_batches",
+                            target_id=str(selected_stock_id),
+                            description=(
+                                f"{selected_stock['ingredient_name']} 재고 수정, "
+                                f"수량: {updated_current_quantity}, 유통기한: {updated_expiration_date}"
+                            ),
+                        )
                         st.session_state["stock_update_success"] = "재고 배치 정보가 수정되었습니다."
                         st.rerun()
    
@@ -973,15 +1017,23 @@ else:
                 key="confirm_delete_stock"
             )
 
-            if st.button("선택한 재고 배치 삭제", disabled=not confirm_delete_stock):
+            if _can_write and st.button("선택한 재고 배치 삭제", disabled=not confirm_delete_stock):
                 is_deleted = delete_stock_batch(selected_delete_stock_id)
 
                 if is_deleted:
+                    log_activity(
+                        "stock_deleted",
+                        target_table="stock_batches",
+                        target_id=str(selected_delete_stock_id),
+                        description=f"{selected_delete_stock['ingredient_name']} 재고 배치 삭제",
+                    )
                     st.session_state["stock_delete_success"] = "재고 배치 정보가 삭제되었습니다."
-                    st.rerun()  
+                    st.rerun()
 st.divider()
 
 render_section_header("재고 폐기 및 조정")
+if not _can_write:
+    st.info(PERMISSION_MSG)
 st.warning(
     "유통기한 경과, 손상, 오염 또는 재고 실사 차이로 폐기할 수량만 "
     "직접 조정합니다. 이 작업은 세션 FEFO 차감과 별개입니다."
@@ -1168,7 +1220,7 @@ else:
             and float(adjustment_quantity) <= selected_current_quantity
         )
 
-        if st.button(
+        if _can_write and st.button(
             "재고 폐기 및 조정 확정",
             type="primary",
             disabled=not (
@@ -1190,6 +1242,16 @@ else:
                     memo=adjustment_memo,
                 )
                 if is_adjusted:
+                    log_activity(
+                        "stock_adjusted",
+                        target_table="stock_batches",
+                        target_id=str(selected_adjustment_batch_id),
+                        description=(
+                            f"{selected_adjustment_batch['ingredient_name']} "
+                            f"{adjustment_quantity}{selected_adjustment_batch['unit']} 폐기·조정, "
+                            f"사유: {adjustment_reason}, 금액: {recorded_amount:,.0f}원"
+                        ),
+                    )
                     st.session_state["stock_adjustment_success"] = (
                         "재고 수량이 조정되고 "
                         f"{recorded_amount:,.0f}원이 지출 내역에 기록되었습니다."

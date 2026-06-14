@@ -4,6 +4,7 @@ import pandas as pd
 import streamlit as st
 
 from db_utils import run_query
+from auth import require_login
 from ui_style import apply_global_style, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
 
 
@@ -14,6 +15,7 @@ st.set_page_config(
 )
 
 apply_global_style()
+require_login()
 render_grouped_sidebar_nav(active_page="Session Inventory Conflict")
 render_top_nav("Session Inventory Conflict")
 

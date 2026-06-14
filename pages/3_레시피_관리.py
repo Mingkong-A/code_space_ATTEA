@@ -3,8 +3,10 @@ import streamlit as st
 from google import genai
 from sqlalchemy import text
 
+from activity_log import log_activity
 from db_utils import get_connection, run_query
 from recipe_detail.recipe_detail import show_recipe_detail
+from auth import require_login, has_role, PERMISSION_MSG
 from ui_style import apply_global_style, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
 
 
@@ -15,6 +17,7 @@ st.set_page_config(
 )
 
 apply_global_style()
+require_login()
 render_grouped_sidebar_nav(active_page="Recipes")
 render_top_nav("Recipes")
 
@@ -366,50 +369,58 @@ else:
 
     render_section_header("신규 레시피 추가")
 
-    with st.expander("새 레시피 등록하기"):
-        with st.form("add_recipe_form", clear_on_submit=True):
-            recipe_name = st.text_input("레시피명")
+    if not has_role("admin", "manager"):
+        st.info(PERMISSION_MSG)
+    else:
+        with st.expander("새 레시피 등록하기"):
+            with st.form("add_recipe_form", clear_on_submit=True):
+                recipe_name = st.text_input("레시피명")
 
-            recipe_category = st.selectbox(
-                "분류",
-                ["bread", "pastry", "cookie", "cake", "etc"],
-                format_func=lambda category: RECIPE_CATEGORY_LABELS[category],
-            )
-
-            form_col1, form_col2 = st.columns(2)
-
-            with form_col1:
-                base_unit_count = st.number_input(
-                    "기준 생산 수량",
-                    min_value=1,
-                    value=1,
-                    step=1
+                recipe_category = st.selectbox(
+                    "분류",
+                    ["bread", "pastry", "cookie", "cake", "etc"],
+                    format_func=lambda category: RECIPE_CATEGORY_LABELS[category],
                 )
 
-            with form_col2:
-                unit_type = st.text_input(
-                    "생산 단위",
-                    value="개"
-                )
+                form_col1, form_col2 = st.columns(2)
 
-            submitted_add_recipe = st.form_submit_button("레시피 추가", type="primary")
-
-            if submitted_add_recipe:
-                if not recipe_name.strip():
-                    st.error("레시피명을 입력해 주세요.")
-                elif not unit_type.strip():
-                    st.error("생산 단위를 입력해 주세요.")
-                else:
-                    is_success = add_recipe(
-                        name=recipe_name.strip(),
-                        category=recipe_category,
-                        base_unit_count=base_unit_count,
-                        unit_type=unit_type.strip()
+                with form_col1:
+                    base_unit_count = st.number_input(
+                        "기준 생산 수량",
+                        min_value=1,
+                        value=1,
+                        step=1
                     )
 
-                    if is_success:
-                        st.session_state["recipe_add_success"] = "신규 레시피가 추가되었습니다."
-                        st.rerun()
+                with form_col2:
+                    unit_type = st.text_input(
+                        "생산 단위",
+                        value="개"
+                    )
+
+                submitted_add_recipe = st.form_submit_button("레시피 추가", type="primary")
+
+                if submitted_add_recipe:
+                    if not recipe_name.strip():
+                        st.error("레시피명을 입력해 주세요.")
+                    elif not unit_type.strip():
+                        st.error("생산 단위를 입력해 주세요.")
+                    else:
+                        is_success = add_recipe(
+                            name=recipe_name.strip(),
+                            category=recipe_category,
+                            base_unit_count=base_unit_count,
+                            unit_type=unit_type.strip()
+                        )
+
+                        if is_success:
+                            log_activity(
+                                "recipe_created",
+                                target_table="recipes",
+                                description=f"'{recipe_name.strip()}' 레시피 추가 ({recipe_category})",
+                            )
+                            st.session_state["recipe_add_success"] = "신규 레시피가 추가되었습니다."
+                            st.rerun()
 
     st.divider()
 

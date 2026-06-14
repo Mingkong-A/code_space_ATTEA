@@ -1,6 +1,7 @@
 import pandas as pd
 import streamlit as st
 
+from auth import require_login
 from db_utils import run_query
 from ui_style import (
     apply_global_style,
@@ -19,6 +20,7 @@ st.set_page_config(
     layout="wide",
 )
 apply_global_style()
+require_login()
 render_grouped_sidebar_nav(active_page="Dashboard")
 render_top_nav("Dashboard")
 
