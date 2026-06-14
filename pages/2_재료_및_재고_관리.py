@@ -8,6 +8,7 @@ from db_utils import get_connection, run_query
 from ui_style import (
     apply_global_style,
     danger_notice,
+    format_ingredient_quantity,
     render_page_header,
     render_grouped_sidebar_nav,
     render_top_nav,
@@ -288,7 +289,7 @@ def register_ingredient_purchase(
 
     description = (
         f"재료 구매: {ingredient_name} / "
-        f"수량 {purchased_quantity:.2f}{unit} / "
+        f"수량 {format_ingredient_quantity(purchased_quantity, unit)} / "
         f"유통기한 {expiration_date.isoformat()}"
     )
     if memo.strip():
@@ -393,7 +394,7 @@ def adjust_stock_batch(
                 adjustment_amount = adjustment_quantity * unit_price
                 description = (
                     f"재고 폐기: {batch['ingredient_name']} / "
-                    f"수량 {adjustment_quantity:.2f}{batch['unit']} / "
+                    f"수량 {format_ingredient_quantity(adjustment_quantity, batch['unit'])} / "
                     f"사유 {reason} / 배치 ID {stock_batch_id}"
                 )
                 if memo.strip():

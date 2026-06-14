@@ -4,7 +4,7 @@ import pandas as pd
 import streamlit as st
 
 from db_utils import run_query
-from ui_style import apply_global_style, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
+from ui_style import apply_global_style, format_ingredient_quantity, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
 
 
 st.set_page_config(
@@ -259,8 +259,7 @@ def build_calendar_events(
                 "event_title": str(row["ingredient_name"]),
                 "event_detail": (
                     f"배치 {int(row['stock_batch_id'])} / "
-                    f"{float(row['current_quantity']):.2f}"
-                    f"{row['unit'] or ''} / "
+                    f"{format_ingredient_quantity(row['current_quantity'], row['unit'])} / "
                     f"{row['expiration_status']}"
                 ),
                 "is_issue": row["expiration_status"] == "유통기한 만료",

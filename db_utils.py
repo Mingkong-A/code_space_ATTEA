@@ -15,9 +15,16 @@ def get_connection():
 def run_query(
     query: str,
     error_message: str = "데이터베이스 연결 또는 조회 중 오류가 발생했습니다.",
+    ttl: int = 0,
 ):
+    """Execute a SQL query and return a DataFrame.
+
+    Pass ttl>0 (seconds) only for read-only queries whose results can be
+    briefly stale (e.g. search, analytics). Write operations must use ttl=0
+    (the default) so cached state is never returned after a mutation.
+    """
     try:
-        return get_connection().query(query, ttl=0)
+        return get_connection().query(query, ttl=ttl)
     except Exception as exc:
         logger.error("Database query failed: %s", type(exc).__name__)
         st.error(error_message)

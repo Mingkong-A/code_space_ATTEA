@@ -7,7 +7,7 @@ from session_detail.session_detail import (
     GEMINI_SUMMARY_MODEL,
     get_gemini_error_message,
 )
-from ui_style import apply_global_style, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
+from ui_style import apply_global_style, format_ingredient_quantity, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
 
 
 st.set_page_config(
@@ -338,18 +338,17 @@ def build_action_center_prompt(
         (
             f"- {row['ingredient_name']} / {row['stock_status']} / "
             f"배치 {int(row['stock_batch_id'])} / "
-            f"{float(row['current_quantity']):.2f}{row['unit'] or ''}"
+            f"{format_ingredient_quantity(row['current_quantity'], row['unit'])}"
         )
         for _, row in stock_issue_df.head(15).iterrows()
     ]
     reorder_lines = [
         (
             f"- {row['ingredient_name']} / {row['reorder_status']} / "
-            f"사용 가능 {float(row['usable_quantity']):.2f}"
-            f"{row['unit'] or ''} / 최소 기준 "
-            f"{float(row['min_stock_quantity']):.2f}{row['unit'] or ''} / "
-            f"권장 발주 {float(row['reorder_quantity']):.2f}"
-            f"{row['unit'] or ''} / {row['recommendation_reason']}"
+            f"사용 가능 {format_ingredient_quantity(row['usable_quantity'], row['unit'])} / "
+            f"최소 기준 {format_ingredient_quantity(row['min_stock_quantity'], row['unit'])} / "
+            f"권장 발주 {format_ingredient_quantity(row['reorder_quantity'], row['unit'])} / "
+            f"{row['recommendation_reason']}"
         )
         for _, row in reorder_df.head(15).iterrows()
     ]

@@ -7,7 +7,7 @@ from session_detail.session_detail import (
     GEMINI_SUMMARY_MODEL,
     get_gemini_error_message,
 )
-from ui_style import apply_global_style, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
+from ui_style import apply_global_style, format_ingredient_quantity, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
 
 
 st.set_page_config(
@@ -104,13 +104,10 @@ def build_purchase_priority_prompt(purchase_plan_df):
         plan_lines.append(
             (
                 f"- {row['ingredient_name']} / {row['reorder_status']} / "
-                f"사용 가능 {float(row['usable_quantity']):.2f}"
-                f"{row['unit'] or ''} / 최소 기준 "
-                f"{float(row['min_stock_quantity']):.2f}"
-                f"{row['unit'] or ''} / 제안 구매 "
-                f"{float(row['suggested_purchase_quantity']):.2f}"
-                f"{row['unit'] or ''} / 예상 비용 "
-                f"{float(row['estimated_purchase_cost']):,.0f}원 / "
+                f"사용 가능 {format_ingredient_quantity(row['usable_quantity'], row['unit'])} / "
+                f"최소 기준 {format_ingredient_quantity(row['min_stock_quantity'], row['unit'])} / "
+                f"제안 구매 {format_ingredient_quantity(row['suggested_purchase_quantity'], row['unit'])} / "
+                f"예상 비용 {float(row['estimated_purchase_cost']):,.0f}원 / "
                 f"{essential_label}"
             )
         )
@@ -317,8 +314,7 @@ else:
             int(row["ingredient_id"]): (
                 f"{row['ingredient_name']} "
                 f"({row['reorder_status']} / "
-                f"{float(row['suggested_purchase_quantity']):.2f}"
-                f"{row['unit'] or ''})"
+                f"{format_ingredient_quantity(row['suggested_purchase_quantity'], row['unit'])})"
             )
             for _, row in filtered_plan_df.iterrows()
         }

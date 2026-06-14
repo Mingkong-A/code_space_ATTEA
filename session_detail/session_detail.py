@@ -6,7 +6,8 @@ from sqlalchemy import text
 from db_utils import get_connection, run_query
 from ui_style import (
     danger_notice,
-    render_render_page_header,
+    format_ingredient_quantity,
+    render_page_header,
     render_section_header,
 )
 
@@ -457,7 +458,7 @@ def execute_fefo_deduction(session_id: int):
                     shortage_text = ", ".join(
                         (
                             f"{item['ingredient_name']} "
-                            f"{item['shortage_quantity']:.2f}{item['unit']}"
+                            f"{format_ingredient_quantity(item['shortage_quantity'], item['unit'])} 부족"
                         )
                         for item in shortages
                     )
@@ -692,16 +693,16 @@ def build_session_preparation_prompt(
 
         ingredient_lines.append(
             (
-                f"- {row['ingredient_name']}: 필요 {required_quantity:.2f}{unit}, "
-                f"사용 가능 재고 {usable_quantity:.2f}{unit}, "
-                f"부족 {shortage_quantity:.2f}{unit}"
+                f"- {row['ingredient_name']}: 필요 {format_ingredient_quantity(required_quantity, unit)}, "
+                f"사용 가능 재고 {format_ingredient_quantity(usable_quantity, unit)}, "
+                f"부족 {format_ingredient_quantity(shortage_quantity, unit)}"
             )
         )
 
         if shortage_quantity > 0:
             shopping_lines.append(
                 (
-                    f"- {row['ingredient_name']}: {shortage_quantity:.2f}{unit}, "
+                    f"- {row['ingredient_name']}: {format_ingredient_quantity(shortage_quantity, unit)}, "
                     f"예상 구매 비용 {shortage_quantity * unit_price:,.0f}원"
                 )
             )
@@ -1429,7 +1430,7 @@ def show_session_detail(session_id: int):
             shopping_item_label_map = {
                 int(row["ingredient_id"]): (
                     f"{row['ingredient_name']} / "
-                    f"부족 {float(row['shortage_quantity']):.2f}{row['unit']} / "
+                    f"부족 {format_ingredient_quantity(row['shortage_quantity'], row['unit'])} / "
                     f"예상 {float(row['estimated_purchase_cost']):,.0f}원"
                 )
                 for _, row in shopping_list_df.iterrows()
@@ -1606,7 +1607,7 @@ def show_session_detail(session_id: int):
             shortage_text = ", ".join(
                 (
                     f"{item['ingredient_name']} "
-                    f"{item['shortage_quantity']:.2f}{item['unit']}"
+                    f"{format_ingredient_quantity(item['shortage_quantity'], item['unit'])} 부족"
                 )
                 for item in fefo_shortages
             )

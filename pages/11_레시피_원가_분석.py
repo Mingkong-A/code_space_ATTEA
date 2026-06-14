@@ -7,7 +7,7 @@ from session_detail.session_detail import (
     GEMINI_SUMMARY_MODEL,
     get_gemini_error_message,
 )
-from ui_style import apply_global_style, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
+from ui_style import apply_global_style, format_ingredient_quantity, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
 
 
 st.set_page_config(
@@ -183,8 +183,7 @@ def build_cost_saving_prompt(recipe_row, ingredient_df):
         ingredient_lines.append(
             (
                 f"- {ingredient['ingredient_name']}: "
-                f"{float(ingredient['required_quantity']):.2f}"
-                f"{ingredient['unit'] or ''}, "
+                f"{format_ingredient_quantity(ingredient['required_quantity'], ingredient['unit'])}, "
                 f"예상 비용 {float(ingredient['estimated_ingredient_cost']):,.0f}원, "
                 f"원가 비중 {float(ingredient['cost_share_percent']):.1f}%, "
                 f"{price_note}"
@@ -198,7 +197,7 @@ def build_cost_saving_prompt(recipe_row, ingredient_df):
 
 레시피명: {recipe_row['recipe_name']}
 카테고리: {recipe_row['category']}
-기준 생산량: {float(recipe_row['base_unit_count']):.2f}{recipe_row['unit_type'] or ''}
+기준 생산량: {format_ingredient_quantity(recipe_row['base_unit_count'], recipe_row['unit_type'])}
 총 예상 재료비: {float(recipe_row['total_estimated_cost']):,.0f}원
 1개당 예상 원가: {float(recipe_row['unit_estimated_cost']):,.0f}원
 

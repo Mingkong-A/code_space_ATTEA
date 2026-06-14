@@ -2,7 +2,7 @@ import pandas as pd
 import streamlit as st
 
 from db_utils import run_query
-from ui_style import apply_global_style, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
+from ui_style import apply_global_style, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header, safe_dataframe
 
 
 st.set_page_config(
@@ -38,6 +38,7 @@ TRANSACTION_DATE_COLUMNS = (
 )
 
 
+@st.cache_data(ttl=3600)
 def get_transaction_date_column():
     candidates = ", ".join(
         f"'{column}'" for column in TRANSACTION_DATE_COLUMNS
@@ -70,6 +71,7 @@ def escape_search_term(search_term):
     return search_term.replace("'", "''")
 
 
+@st.cache_data(ttl=30)
 def load_ingredient_results(search_term):
     keyword = escape_search_term(search_term)
     return run_query(
@@ -90,6 +92,7 @@ def load_ingredient_results(search_term):
     )
 
 
+@st.cache_data(ttl=30)
 def load_stock_results(search_term):
     keyword = escape_search_term(search_term)
     return run_query(
@@ -122,6 +125,7 @@ def load_stock_results(search_term):
     )
 
 
+@st.cache_data(ttl=30)
 def load_recipe_results(search_term):
     keyword = escape_search_term(search_term)
     return run_query(
@@ -142,6 +146,7 @@ def load_recipe_results(search_term):
     )
 
 
+@st.cache_data(ttl=30)
 def load_session_results(search_term):
     keyword = escape_search_term(search_term)
     return run_query(
@@ -163,6 +168,7 @@ def load_session_results(search_term):
     )
 
 
+@st.cache_data(ttl=30)
 def load_member_results(search_term):
     keyword = escape_search_term(search_term)
     return run_query(
@@ -170,13 +176,13 @@ def load_member_results(search_term):
         SELECT
             id AS member_id,
             name AS member_name,
-            student_id,
+            CAST(student_id AS TEXT) AS student_id,
             role,
             pastry_score,
             bakery_score
         FROM members
         WHERE name ILIKE '%{keyword}%'
-           OR COALESCE(student_id, '') ILIKE '%{keyword}%'
+           OR COALESCE(CAST(student_id AS TEXT), '') ILIKE '%{keyword}%'
            OR COALESCE(role, '') ILIKE '%{keyword}%'
         ORDER BY name;
         """,
@@ -184,6 +190,7 @@ def load_member_results(search_term):
     )
 
 
+@st.cache_data(ttl=30)
 def load_transaction_results(search_term, date_column):
     keyword = escape_search_term(search_term)
     date_select = (
@@ -214,6 +221,7 @@ def load_transaction_results(search_term, date_column):
     )
 
 
+@st.cache_data(ttl=30)
 def load_deduction_log_results(search_term):
     keyword = escape_search_term(search_term)
     return run_query(

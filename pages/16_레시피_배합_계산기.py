@@ -7,7 +7,7 @@ from session_detail.session_detail import (
     GEMINI_SUMMARY_MODEL,
     get_gemini_error_message,
 )
-from ui_style import apply_global_style, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
+from ui_style import apply_global_style, format_ingredient_quantity, render_page_header, render_grouped_sidebar_nav, render_top_nav, render_section_header
 
 
 st.set_page_config(
@@ -157,8 +157,7 @@ def build_scaling_advice_prompt(
     ingredient_lines = []
     for _, row in scaled_df.iterrows():
         shortage_note = (
-            f", 부족 {format_quantity(row['shortage_quantity'])}"
-            f"{row['unit']}"
+            f", 부족 {format_ingredient_quantity(row['shortage_quantity'], row['unit'])}"
             if float(row["shortage_quantity"]) > 0
             else ", 재고 충분"
         )
@@ -170,10 +169,10 @@ def build_scaling_advice_prompt(
         ingredient_lines.append(
             (
                 f"- {row['ingredient_name']}: 목표 "
-                f"{format_quantity(row['target_required_quantity'])}"
-                f"{row['unit']}, 사용 가능 재고 "
-                f"{format_quantity(row['usable_stock_quantity'])}"
-                f"{row['unit']}{shortage_note}, "
+                f"{format_ingredient_quantity(row['target_required_quantity'], row['unit'])}, "
+                f"사용 가능 재고 "
+                f"{format_ingredient_quantity(row['usable_stock_quantity'], row['unit'])}"
+                f"{shortage_note}, "
                 f"예상 비용 {format_money(row['estimated_cost'])}, "
                 f"{price_note}, 비고 {row['note'] or '없음'}"
             )
