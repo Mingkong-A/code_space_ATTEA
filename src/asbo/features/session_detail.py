@@ -10,7 +10,7 @@ from asbo.services.gemini_service import (
     call_gemini,
     get_gemini_error_message,
 )
-from asbo.ui.components import danger_notice
+from asbo.ui.components import danger_notice, render_empty_state
 from asbo.ui.layout import render_page_header, render_section_header
 from asbo.utils.formatters import format_ingredient_quantity
 
@@ -1050,7 +1050,7 @@ def show_session_detail(session_id: int):
     assigned_member_ids = set()
 
     if session_members_df.empty:
-        st.info("등록된 참여 부원이 없습니다.")
+        render_empty_state("등록된 참여 부원이 없습니다.")
     else:
         assigned_member_ids = {
             str(member_id)
@@ -1079,7 +1079,7 @@ def show_session_detail(session_id: int):
             ].copy()
 
         if available_members_df.empty:
-            st.info("추가할 수 있는 부원이 없습니다.")
+            render_empty_state("추가할 수 있는 부원이 없습니다.")
         else:
             member_label_map = {
                 row["id"]: f"{row['name']} ({row['student_id']} / {row['role']})"
@@ -1119,7 +1119,7 @@ def show_session_detail(session_id: int):
 
     with member_tab_remove:
         if session_members_df.empty:
-            st.info("제거할 참여 부원이 없습니다.")
+            render_empty_state("제거할 참여 부원이 없습니다.")
         else:
             remove_member_label_map = {
                 row["member_id"]: (
@@ -1173,7 +1173,7 @@ def show_session_detail(session_id: int):
     assigned_recipe_ids = set()
 
     if session_recipes_df.empty:
-        st.info("등록된 세션 레시피가 없습니다.")
+        render_empty_state("등록된 세션 레시피가 없습니다.")
     else:
         assigned_recipe_ids = {
             str(recipe_id)
@@ -1201,7 +1201,7 @@ def show_session_detail(session_id: int):
             ].copy()
 
         if available_recipes_df.empty:
-            st.info("추가할 수 있는 레시피가 없습니다.")
+            render_empty_state("추가할 수 있는 레시피가 없습니다.")
         else:
             recipe_label_map = {
                 row["id"]: (
@@ -1245,7 +1245,7 @@ def show_session_detail(session_id: int):
 
     with recipe_tab_remove:
         if session_recipes_df.empty:
-            st.info("제거할 세션 레시피가 없습니다.")
+            render_empty_state("제거할 세션 레시피가 없습니다.")
         else:
             remove_recipe_label_map = {
                 row["recipe_id"]: (
@@ -1299,7 +1299,7 @@ def show_session_detail(session_id: int):
     if session_recipes_df.empty:
         st.info("필요 재료를 계산하려면 먼저 세션 레시피를 등록해 주세요.")
     elif required_ingredients_df.empty:
-        st.info("등록된 세션 레시피에 필요한 재료 정보가 없습니다.")
+        render_empty_state("등록된 세션 레시피에 필요한 재료 정보가 없습니다.")
     else:
         ingredient_summary_df = required_ingredients_df.copy()
         ingredient_summary_df["stock_status"] = ingredient_summary_df[
@@ -1372,7 +1372,7 @@ def show_session_detail(session_id: int):
     if session_recipes_df.empty:
         st.info("장보기 리스트를 생성하려면 먼저 세션 레시피를 등록해 주세요.")
     elif required_ingredients_df.empty:
-        st.info("등록된 세션 레시피에 필요한 재료 정보가 없습니다.")
+        render_empty_state("등록된 세션 레시피에 필요한 재료 정보가 없습니다.")
     else:
         shopping_list_df = required_ingredients_df[
             required_ingredients_df["shortage_quantity"] > 0
@@ -1766,7 +1766,7 @@ def show_session_detail(session_id: int):
         with report_member_col:
             st.markdown("**참여 부원**")
             if session_members_df.empty:
-                st.info("등록된 참여 부원이 없습니다.")
+                render_empty_state("등록된 참여 부원이 없습니다.")
             else:
                 report_members_df = session_members_df.copy()
                 report_members_df["role"] = report_members_df["role"].map(
@@ -1787,7 +1787,7 @@ def show_session_detail(session_id: int):
         with report_recipe_col:
             st.markdown("**선택 레시피**")
             if session_recipes_df.empty:
-                st.info("등록된 세션 레시피가 없습니다.")
+                render_empty_state("등록된 세션 레시피가 없습니다.")
             else:
                 report_recipes_df = session_recipes_df.rename(
                     columns={
@@ -1810,7 +1810,7 @@ def show_session_detail(session_id: int):
         st.markdown("**사용 재료 요약**")
 
         if used_ingredients_df.empty:
-            st.info("집계할 재료 사용량이 없습니다.")
+            render_empty_state("집계할 재료 사용량이 없습니다.")
         else:
             used_ingredients_display_df = used_ingredients_df.rename(
                 columns={

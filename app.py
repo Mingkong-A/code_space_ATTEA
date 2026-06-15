@@ -12,7 +12,7 @@ from asbo.utils.formatters import format_money
 
 
 st.set_page_config(
-    page_title="ASBO 대시보드",
+    page_title="ATTEA manager",
     page_icon="🥐",
     layout="wide",
 )
@@ -40,9 +40,8 @@ TRANSACTION_DATE_COLUMNS = (
 )
 
 hero_header(
-    "ASBO Dashboard",
-    "부원, 재고, 예산과 베이킹 세션의 핵심 운영 현황을 한 화면에서 확인하는 통합 관리 시스템입니다.",
-    kicker="Smart Baking Operation System",
+    "ATTEA manager",
+    "ATTEA에 오신걸 환영합니다!",
 )
 
 
@@ -416,164 +415,172 @@ if not has_management_issue:
     st.success("현재 즉시 확인이 필요한 만료, 임박 또는 품절 재고가 없습니다.")
 
 st.divider()
-render_section_header("유통기한 임박 재고")
 
-if expiring_stock_df.empty:
-    st.info("7일 이내 유통기한이 도래하는 사용 가능 재고가 없습니다.")
-else:
-    expiring_display_df = expiring_stock_df.copy()
-    expiring_display_df["expiration_date"] = pd.to_datetime(
-        expiring_display_df["expiration_date"],
-        errors="coerce",
-    ).dt.strftime("%Y-%m-%d")
-    expiring_display_df = expiring_display_df.rename(
-        columns={
-            "ingredient_name": "재료명",
-            "stock_batch_id": "재고 배치 ID",
-            "expiration_date": "유통기한",
-            "current_quantity": "현재 수량",
-            "unit": "단위",
-            "days_left": "남은 일수",
-        }
-    )
-    st.dataframe(
-        expiring_display_df,
-        use_container_width=True,
-        hide_index=True,
-        column_config={
-            "현재 수량": st.column_config.NumberColumn(format="%.2f"),
-            "남은 일수": st.column_config.NumberColumn(format="%d일"),
-        },
-    )
+# Dashboard detail grouped into tabs — KPIs + alerts above stay always visible.
+dash_tab_stock, dash_tab_recent, dash_tab_summary = st.tabs(
+    ["📦 재고 현황", "🧾 최근 세션·지출", "📊 운영·예산 요약"]
+)
 
-st.divider()
-render_section_header("발주 검토 재료")
+with dash_tab_stock:
+    render_section_header("유통기한 임박 재고")
 
-if shortage_ingredients_df.empty:
-    st.success("모든 재료가 설정된 최소 재고 기준을 충족합니다.")
-else:
-    shortage_display_df = shortage_ingredients_df.rename(
-        columns={
-            "ingredient_name": "재료명",
-            "usable_quantity": "현재 사용 가능 재고",
-            "unit": "단위",
-            "category": "분류",
-            "min_stock_quantity": "최소 재고 기준",
-            "reorder_quantity": "권장 발주 수량",
-            "threshold_shortage_quantity": "부족 기준 수량",
-            "reorder_status": "발주 상태",
-        }
-    )
-    st.dataframe(
-        shortage_display_df,
-        use_container_width=True,
-        hide_index=True,
-        column_config={
-            "현재 사용 가능 재고": st.column_config.NumberColumn(format="%.2f"),
-            "최소 재고 기준": st.column_config.NumberColumn(format="%.2f"),
-            "권장 발주 수량": st.column_config.NumberColumn(format="%.2f"),
-            "부족 기준 수량": st.column_config.NumberColumn(format="%.2f"),
-        },
-    )
-
-table_col1, table_col2 = st.columns(2)
-
-with table_col1:
-    render_section_header("최근 지출 내역")
-    if recent_expenses_df.empty:
-        st.info("등록된 지출 내역이 없습니다.")
+    if expiring_stock_df.empty:
+        st.info("7일 이내 유통기한이 도래하는 사용 가능 재고가 없습니다.")
     else:
-        expense_display_df = recent_expenses_df.copy()
-        expense_display_df["type"] = expense_display_df["type"].map(
-            lambda value: TRANSACTION_TYPE_LABELS.get(value, value)
-        )
-        expense_display_df["amount"] = pd.to_numeric(
-            expense_display_df["amount"],
-            errors="coerce",
-        ).fillna(0).map(lambda value: f"{value:,.0f}원")
-
-        expense_columns = {
-            "type": "거래 유형",
-            "amount": "금액",
-            "description": "설명",
-        }
-        if "transaction_date" in expense_display_df.columns:
-            expense_display_df["transaction_date"] = pd.to_datetime(
-                expense_display_df["transaction_date"],
-                errors="coerce",
-            ).dt.strftime("%Y-%m-%d %H:%M")
-            expense_columns["transaction_date"] = "거래 일시"
-
-        expense_display_df = expense_display_df.rename(columns=expense_columns)
-        st.dataframe(
-            expense_display_df[list(expense_columns.values())],
-            use_container_width=True,
-            hide_index=True,
-        )
-        if transaction_date_column is None:
-            st.caption(
-                "transactions 테이블에 날짜 컬럼이 없어 최신 등록 순서와 "
-                "전체 지출 기준으로 표시합니다."
-            )
-
-with table_col2:
-    render_section_header("최근 세션")
-    if recent_sessions_df.empty:
-        st.info("등록된 베이킹 세션이 없습니다.")
-    else:
-        session_display_df = recent_sessions_df.copy()
-        session_display_df["session_date"] = pd.to_datetime(
-            session_display_df["session_date"],
+        expiring_display_df = expiring_stock_df.copy()
+        expiring_display_df["expiration_date"] = pd.to_datetime(
+            expiring_display_df["expiration_date"],
             errors="coerce",
         ).dt.strftime("%Y-%m-%d")
-        session_display_df["status"] = session_display_df["status"].map(
-            lambda value: STATUS_LABELS.get(value, value)
-        )
-        session_display_df = session_display_df.rename(
+        expiring_display_df = expiring_display_df.rename(
             columns={
-                "title": "세션명",
-                "session_date": "세션 날짜",
-                "status": "상태",
+                "ingredient_name": "재료명",
+                "stock_batch_id": "재고 배치 ID",
+                "expiration_date": "유통기한",
+                "current_quantity": "현재 수량",
+                "unit": "단위",
+                "days_left": "남은 일수",
             }
         )
         st.dataframe(
-            session_display_df,
+            expiring_display_df,
             use_container_width=True,
             hide_index=True,
+            column_config={
+                "현재 수량": st.column_config.NumberColumn(format="%.2f"),
+                "남은 일수": st.column_config.NumberColumn(format="%d일"),
+            },
         )
 
-st.divider()
-render_section_header("추가 운영 현황")
+    st.divider()
+    render_section_header("발주 검토 재료")
 
-operations_col1, operations_col2 = st.columns(2)
-with operations_col1:
-    render_metric_card(
-        "전체 부원",
-        f"{member_count}명",
-        "현재 등록된 ATTEA 부원",
-    )
-with operations_col2:
-    render_metric_card(
-        "다가오는 세션",
-        f"{upcoming_session_count}건",
-        "오늘 이후 예정 상태인 세션",
-    )
+    if shortage_ingredients_df.empty:
+        st.success("모든 재료가 설정된 최소 재고 기준을 충족합니다.")
+    else:
+        shortage_display_df = shortage_ingredients_df.rename(
+            columns={
+                "ingredient_name": "재료명",
+                "usable_quantity": "현재 사용 가능 재고",
+                "unit": "단위",
+                "category": "분류",
+                "min_stock_quantity": "최소 재고 기준",
+                "reorder_quantity": "권장 발주 수량",
+                "threshold_shortage_quantity": "부족 기준 수량",
+                "reorder_status": "발주 상태",
+            }
+        )
+        st.dataframe(
+            shortage_display_df,
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                "현재 사용 가능 재고": st.column_config.NumberColumn(format="%.2f"),
+                "최소 재고 기준": st.column_config.NumberColumn(format="%.2f"),
+                "권장 발주 수량": st.column_config.NumberColumn(format="%.2f"),
+                "부족 기준 수량": st.column_config.NumberColumn(format="%.2f"),
+            },
+        )
 
-budget_col1, budget_col2, budget_col3, budget_col4 = st.columns(4)
-with budget_col1:
-    st.metric("총 수입", format_money(total_income))
-with budget_col2:
-    st.metric(
-        "총 지출",
-        format_money(total_expense),
-        help="재고 폐기로 기록된 expense는 손실 금액에만 포함합니다.",
-    )
-with budget_col3:
-    st.metric("총 손실·폐기", format_money(total_loss))
-with budget_col4:
-    st.metric("현재 잔액", format_money(budget_balance))
+with dash_tab_recent:
+    table_col1, table_col2 = st.columns(2)
 
-if budget_balance < 0:
-    st.error("현재 예산 잔액이 음수입니다. 거래 내역을 확인해 주세요.")
-elif budget_balance == 0:
-    st.info("현재 예산 잔액은 0원입니다.")
+    with table_col1:
+        render_section_header("최근 지출 내역")
+        if recent_expenses_df.empty:
+            st.info("등록된 지출 내역이 없습니다.")
+        else:
+            expense_display_df = recent_expenses_df.copy()
+            expense_display_df["type"] = expense_display_df["type"].map(
+                lambda value: TRANSACTION_TYPE_LABELS.get(value, value)
+            )
+            expense_display_df["amount"] = pd.to_numeric(
+                expense_display_df["amount"],
+                errors="coerce",
+            ).fillna(0).map(lambda value: f"{value:,.0f}원")
+
+            expense_columns = {
+                "type": "거래 유형",
+                "amount": "금액",
+                "description": "설명",
+            }
+            if "transaction_date" in expense_display_df.columns:
+                expense_display_df["transaction_date"] = pd.to_datetime(
+                    expense_display_df["transaction_date"],
+                    errors="coerce",
+                ).dt.strftime("%Y-%m-%d %H:%M")
+                expense_columns["transaction_date"] = "거래 일시"
+
+            expense_display_df = expense_display_df.rename(columns=expense_columns)
+            st.dataframe(
+                expense_display_df[list(expense_columns.values())],
+                use_container_width=True,
+                hide_index=True,
+            )
+            if transaction_date_column is None:
+                st.caption(
+                    "transactions 테이블에 날짜 컬럼이 없어 최신 등록 순서와 "
+                    "전체 지출 기준으로 표시합니다."
+                )
+
+    with table_col2:
+        render_section_header("최근 세션")
+        if recent_sessions_df.empty:
+            st.info("등록된 베이킹 세션이 없습니다.")
+        else:
+            session_display_df = recent_sessions_df.copy()
+            session_display_df["session_date"] = pd.to_datetime(
+                session_display_df["session_date"],
+                errors="coerce",
+            ).dt.strftime("%Y-%m-%d")
+            session_display_df["status"] = session_display_df["status"].map(
+                lambda value: STATUS_LABELS.get(value, value)
+            )
+            session_display_df = session_display_df.rename(
+                columns={
+                    "title": "세션명",
+                    "session_date": "세션 날짜",
+                    "status": "상태",
+                }
+            )
+            st.dataframe(
+                session_display_df,
+                use_container_width=True,
+                hide_index=True,
+            )
+
+with dash_tab_summary:
+    render_section_header("추가 운영 현황")
+
+    operations_col1, operations_col2 = st.columns(2)
+    with operations_col1:
+        render_metric_card(
+            "전체 부원",
+            f"{member_count}명",
+            "현재 등록된 ATTEA 부원",
+        )
+    with operations_col2:
+        render_metric_card(
+            "다가오는 세션",
+            f"{upcoming_session_count}건",
+            "오늘 이후 예정 상태인 세션",
+        )
+
+    budget_col1, budget_col2, budget_col3, budget_col4 = st.columns(4)
+    with budget_col1:
+        st.metric("총 수입", format_money(total_income))
+    with budget_col2:
+        st.metric(
+            "총 지출",
+            format_money(total_expense),
+            help="재고 폐기로 기록된 expense는 손실 금액에만 포함합니다.",
+        )
+    with budget_col3:
+        st.metric("총 손실·폐기", format_money(total_loss))
+    with budget_col4:
+        st.metric("현재 잔액", format_money(budget_balance))
+
+    if budget_balance < 0:
+        st.error("현재 예산 잔액이 음수입니다. 거래 내역을 확인해 주세요.")
+    elif budget_balance == 0:
+        st.info("현재 예산 잔액은 0원입니다.")

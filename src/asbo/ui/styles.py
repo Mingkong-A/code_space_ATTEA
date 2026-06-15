@@ -573,6 +573,92 @@ def apply_global_style():
             div[data-testid="stMetric"], .asbo-metric-card, .asbo-info-card { min-height: 104px; }
         }
 
+        /* ── Reusable readability components ──
+           Built entirely on --asbo-* variables, so the dark-mode block below
+           (which flips those variables) makes them readable in dark mode too. */
+        .asbo-empty-state {
+            background: var(--asbo-surface-subtle);
+            border: 1px dashed var(--asbo-border-strong);
+            border-radius: 12px;
+            color: var(--asbo-muted);
+            font-size: 0.9rem;
+            margin: 0.4rem 0 0.8rem;
+            padding: 1.1rem 1.2rem;
+            text-align: center;
+        }
+
+        .asbo-section-card {
+            background: var(--asbo-surface);
+            border: 1px solid var(--asbo-border);
+            border-left: 4px solid var(--asbo-primary);
+            border-radius: 12px;
+            box-shadow: var(--asbo-shadow);
+            margin: 0.6rem 0 1rem;
+            padding: 0.95rem 1.15rem;
+        }
+        .asbo-section-card-title {
+            color: var(--asbo-text);
+            font-size: 1.02rem;
+            font-weight: 780;
+            letter-spacing: -0.02em;
+        }
+        .asbo-section-card-desc {
+            color: var(--asbo-muted);
+            font-size: 0.85rem;
+            line-height: 1.55;
+            margin: 0.3rem 0 0;
+        }
+
+        .asbo-warning-card {
+            background: var(--asbo-warning-soft);
+            border: 1px solid var(--asbo-warning);
+            border-left: 4px solid var(--asbo-warning);
+            border-radius: 10px;
+            margin: 0.7rem 0;
+            padding: 0.85rem 1rem;
+        }
+        .asbo-warning-card strong {
+            color: var(--asbo-text);
+            display: block;
+            font-size: 0.95rem;
+            margin-bottom: 0.2rem;
+        }
+        .asbo-warning-card p { color: var(--asbo-text); line-height: 1.5; margin: 0; }
+
+        .asbo-action-area {
+            background: var(--asbo-primary-soft);
+            border: 1px solid var(--asbo-primary);
+            border-left: 5px solid var(--asbo-primary);
+            border-radius: 12px;
+            margin: 1.1rem 0 0.6rem;
+            padding: 1rem 1.2rem;
+        }
+        .asbo-action-area-title {
+            color: var(--asbo-primary-dark);
+            font-size: 1.05rem;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+        }
+        .asbo-action-area p {
+            color: var(--asbo-text);
+            font-size: 0.88rem;
+            line-height: 1.55;
+            margin: 0.32rem 0 0;
+        }
+
+        .asbo-badge {
+            border-radius: 999px;
+            display: inline-block;
+            font-size: 0.74rem;
+            font-weight: 750;
+            padding: 0.16rem 0.6rem;
+            white-space: nowrap;
+        }
+        .asbo-badge-neutral { background: var(--asbo-primary-soft); color: var(--asbo-primary-dark); }
+        .asbo-badge-success { background: var(--asbo-success-soft); color: var(--asbo-success); }
+        .asbo-badge-warning { background: var(--asbo-warning-soft); color: var(--asbo-warning); }
+        .asbo-badge-danger  { background: var(--asbo-danger-soft);  color: var(--asbo-danger); }
+
         /* ── Dark mode: keep text readable, flip surfaces + text together ──
            Follows the browser/OS theme (Streamlit's default "Use system setting").
            Only adjusts color/contrast — no layout or design changes. */

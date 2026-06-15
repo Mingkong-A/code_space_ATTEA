@@ -3,7 +3,7 @@ import streamlit as st
 from sqlalchemy import text
 
 from asbo.core.database import clear_data_caches, get_connection, run_query
-from asbo.ui.components import danger_notice
+from asbo.ui.components import danger_notice, render_empty_state
 from asbo.ui.layout import render_page_header, render_section_header
 
 
@@ -329,7 +329,7 @@ def show_recipe_detail(recipe_id: int):
 
     with st.expander("필요 재료 추가하기"):
         if ingredient_master_df.empty:
-            st.info("등록된 재료 마스터 데이터가 없습니다.")
+            render_empty_state("등록된 재료 마스터 데이터가 없습니다.")
 
         else:
             with st.form("add_recipe_ingredient_form", clear_on_submit=True):
@@ -386,7 +386,7 @@ def show_recipe_detail(recipe_id: int):
     ingredients_df = load_recipe_ingredients(recipe_id)
 
     if ingredients_df.empty:
-        st.info("등록된 필요 재료 데이터가 없습니다.")
+        render_empty_state("등록된 필요 재료 데이터가 없습니다.")
         return
 
     display_df = ingredients_df.drop(columns=["id"]).rename(
