@@ -1,10 +1,48 @@
 """Authentication, member-verified signup, and role-based access control for ASBO."""
 import functools
+
 import streamlit as st
 from sqlalchemy import text
 
 from asbo.core.activity_logger import log_activity
 from asbo.core.database import get_connection
+from asbo.core.remember import (
+    clear_remember_me,
+    cookies_available,
+    forget_username,
+    get_remembered_username,
+    issue_remember_me,
+    prime_cookies,
+    remember_table_exists,
+    remember_username,
+    try_restore_session,
+)
+
+
+def _remember_table_ready() -> bool:
+    """Cached check for the user_remember_tokens table (one query per session)."""
+    if "_asbo_remember_table" not in st.session_state:
+        st.session_state["_asbo_remember_table"] = remember_table_exists()
+    return st.session_state["_asbo_remember_table"]
+
+
+def _process_pending_remember() -> None:
+    """Write remember-me / username cookies on a run that completes normally.
+
+    Cookie writes are deferred from the login-submit run to here because writing
+    a cookie and calling st.rerun() in the same run discards the cookie component
+    before the browser applies it (the cookie would never persist). This runs on
+    the post-login rerun, which renders the page fully without an immediate rerun.
+    """
+    pending = st.session_state.pop("_pending_remember", None)
+    if not pending:
+        return
+    if pending.get("remember_id"):
+        remember_username(pending["username"])
+    else:
+        forget_username()
+    if pending.get("keep_logged_in"):
+        issue_remember_me(pending["user_id"])
 
 try:
     import bcrypt as _bcrypt
@@ -107,8 +145,13 @@ def require_role(*allowed_roles: str) -> None:
 def logout_button(key: str = "asbo_logout_standalone") -> None:
     """Render a standalone logout button that clears session and reruns."""
     if st.button("로그아웃", key=key, use_container_width=True):
+        try:
+            clear_remember_me()
+        except Exception:
+            pass
         for k in ("user_id", "username", "display_name", "role", "member_id"):
             st.session_state.pop(k, None)
+        st.session_state["_remember_checked"] = True
         st.rerun()
 
 
@@ -253,6 +296,51 @@ def _username_exists(username: str) -> bool:
 def username_exists(username: str) -> bool:
     """Public alias for _username_exists."""
     return _username_exists(username)
+
+
+def _username_status(username: str) -> str | None:
+    """Return 'active' / 'pending' for an existing username, else None."""
+    try:
+        conn = get_connection()
+        with conn.session as session:
+            row = session.execute(
+                text("SELECT is_active FROM app_users WHERE username = :u LIMIT 1"),
+                {"u": username},
+            ).fetchone()
+        if row is None:
+            return None
+        return "active" if row.is_active else "pending"
+    except Exception:
+        return None
+
+
+def _member_account_status(member_id: str | None) -> str | None:
+    """Return 'active' / 'pending' for an app_users row linked to member_id, else None.
+
+    Prefers 'active' if any active account exists for the member. Used to avoid
+    creating duplicate pending accounts for the same member.
+    """
+    has_member_col, _ = _extended_cols()
+    if not has_member_col or not member_id:
+        return None
+    try:
+        conn = get_connection()
+        with conn.session as session:
+            row = session.execute(
+                text("""
+                    SELECT is_active
+                    FROM app_users
+                    WHERE member_id = :mid
+                    ORDER BY is_active DESC
+                    LIMIT 1
+                """),
+                {"mid": member_id},
+            ).fetchone()
+        if row is None:
+            return None
+        return "active" if row.is_active else "pending"
+    except Exception:
+        return None
 
 
 def _insert_app_user(
@@ -418,15 +506,40 @@ def _render_signup_form() -> None:
         return
     del password_confirm
 
-    if _username_exists(username):
+    username_status = _username_status(username)
+    if username_status == "pending":
         del password
-        st.error("이미 사용 중인 사용자 이름입니다. 다른 이름을 선택해 주세요.")
+        log_activity(
+            "signup_pending_duplicate_attempt",
+            target_table="app_users",
+            description="이미 승인 대기 중인 아이디로 재신청 시도",
+        )
+        st.info("이미 회원가입 신청이 완료되어 관리자 승인 대기 중입니다.")
+        return
+    if username_status == "active":
+        del password
+        st.error("이미 사용 중인 아이디입니다.")
         return
 
     member = _find_member(name, student_id_input)
     if member is None:
         del password
         st.error(MEMBER_NOT_FOUND_MSG)
+        return
+
+    member_status = _member_account_status(member["id"])
+    if member_status == "pending":
+        del password
+        log_activity(
+            "signup_pending_duplicate_attempt",
+            target_table="app_users",
+            description="이미 승인 대기 중인 부원으로 재신청 시도",
+        )
+        st.info("이미 회원가입 신청이 완료되어 관리자 승인 대기 중입니다.")
+        return
+    if member_status == "active":
+        del password
+        st.info("이미 가입된 부원입니다.")
         return
 
     new_id = _create_viewer_account(
@@ -457,8 +570,25 @@ def require_login() -> None:
 
     Call after apply_global_style() and before rendering page content.
     """
+    # Load cookies once per run (must happen before any restore / read).
+    prime_cookies()
+
     if "user_id" in st.session_state:
+        # Perform any deferred cookie writes from a just-completed login.
+        _process_pending_remember()
         return
+
+    # Try to restore a previous session from a secure 'remember me' cookie.
+    restored = try_restore_session()
+    if restored is not None:
+        log_activity(
+            "remember_me_login_restored",
+            target_table="app_users",
+            target_id=str(restored["user_id"]),
+            description=f"{restored['display_name']} 자동 로그인 복원",
+        )
+        return
+
     _render_login_page()
     st.stop()
 
@@ -517,6 +647,15 @@ def _render_login_page() -> None:
         unsafe_allow_html=True,
     )
 
+    # Reading a cookie here also instantiates the cookie manager so that
+    # set/delete work later in this run. Falls back to "" if cookies unavailable.
+    remembered_username = get_remembered_username()
+    cookies_ok = cookies_available()
+    _cookie_help = (
+        None if cookies_ok
+        else "서버에 extra-streamlit-components 설치 후 사용할 수 있습니다."
+    )
+
     _, col, _ = st.columns([1, 2, 1])
     with col:
         tab_login, tab_signup = st.tabs(["로그인", "회원가입"])
@@ -524,12 +663,37 @@ def _render_login_page() -> None:
         with tab_login:
             with st.form("asbo_login_form"):
                 st.subheader("로그인")
-                username = st.text_input("사용자 이름", placeholder="username")
+                username = st.text_input(
+                    "사용자 이름", value=remembered_username, placeholder="username"
+                )
                 password = st.text_input(
                     "비밀번호", type="password", placeholder="••••••••"
                 )
+                remember_id = st.checkbox(
+                    "아이디 기억하기",
+                    value=bool(remembered_username) and cookies_ok,
+                    disabled=not cookies_ok,
+                    help=_cookie_help,
+                )
+                keep_logged_in = st.checkbox(
+                    "로그인 상태 유지",
+                    disabled=not cookies_ok,
+                    help=_cookie_help,
+                )
                 submitted = st.form_submit_button(
                     "로그인", use_container_width=True, type="primary"
+                )
+
+            # Surface exactly why persistence may be unavailable.
+            if not cookies_ok:
+                st.caption(
+                    "ℹ️ '아이디 기억하기'·'로그인 상태 유지' 기능이 서버에 설치되지 "
+                    "않았습니다. requirements.txt 재설치(재배포)가 필요합니다."
+                )
+            elif not _remember_table_ready():
+                st.caption(
+                    "ℹ️ '로그인 상태 유지'를 사용하려면 user_remember_tokens 테이블 "
+                    "생성이 필요합니다. ('아이디 기억하기'는 바로 사용할 수 있습니다.)"
                 )
 
             if submitted:
@@ -545,6 +709,19 @@ def _render_login_page() -> None:
                         st.session_state["display_name"] = user["display_name"]
                         st.session_state["role"] = user["role"]
                         st.session_state["member_id"] = user["member_id"]
+
+                        # Defer cookie writes to the next run. Writing a cookie and
+                        # calling st.rerun() in the same run discards the cookie
+                        # component before the browser applies it, so the cookie
+                        # would never persist. _process_pending_remember() writes
+                        # them on the next (normally-completing) run.
+                        st.session_state["_pending_remember"] = {
+                            "remember_id": bool(remember_id),
+                            "keep_logged_in": bool(keep_logged_in),
+                            "user_id": user["user_id"],
+                            "username": user["username"],
+                        }
+
                         log_activity(
                             "login",
                             target_table="app_users",

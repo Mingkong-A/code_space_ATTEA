@@ -5,3 +5,4 @@ pandas
 supabase
 google-genai
 bcrypt
+extra-streamlit-components

@@ -572,6 +572,102 @@ def apply_global_style():
             .asbo-section-description { margin-left: 0; }
             div[data-testid="stMetric"], .asbo-metric-card, .asbo-info-card { min-height: 104px; }
         }
+
+        /* ── Dark mode: keep text readable, flip surfaces + text together ──
+           Follows the browser/OS theme (Streamlit's default "Use system setting").
+           Only adjusts color/contrast — no layout or design changes. */
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --asbo-bg: #0e1117;
+                --asbo-surface: #1b2230;
+                --asbo-surface-subtle: #161b26;
+                --asbo-text: #e6e8eb;
+                --asbo-muted: #9aa4b2;
+                --asbo-border: #2b3344;
+                --asbo-border-strong: #3b4658;
+                --asbo-primary: #3b82f6;
+                --asbo-primary-dark: #93c5fd;
+                --asbo-primary-soft: #1e293b;
+                --asbo-navy: #e2e8f0;
+                --asbo-success: #22c55e;
+                --asbo-success-soft: #0c2a1c;
+                --asbo-warning: #fbbf24;
+                --asbo-warning-soft: #2a2410;
+                --asbo-danger: #f87171;
+                --asbo-danger-soft: #2a1517;
+                --asbo-shadow: 0 1px 3px rgba(0, 0, 0, 0.5),
+                    0 1px 2px rgba(0, 0, 0, 0.4);
+                --asbo-shadow-raised: 0 10px 24px rgba(0, 0, 0, 0.55);
+            }
+
+            /* Sticky nav bar */
+            [data-testid="stHorizontalBlock"]:has(#asbo-nav-row) {
+                background: rgba(17, 21, 28, 0.95);
+                border-bottom-color: var(--asbo-border);
+                box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+            }
+            [data-testid="stHorizontalBlock"]:has(#asbo-nav-row) button {
+                color: #cbd5e1 !important;
+            }
+            .asbo-current-page { border-color: #1e3a8a; }
+
+            /* Inputs / selects / textareas (were hardcoded white) */
+            div[data-baseweb="input"],
+            div[data-baseweb="select"] > div,
+            textarea {
+                background-color: var(--asbo-surface) !important;
+                color: var(--asbo-text) !important;
+            }
+            div[data-baseweb="input"] input,
+            div[data-baseweb="select"] div,
+            textarea {
+                color: var(--asbo-text) !important;
+            }
+
+            /* Buttons (were hardcoded white) */
+            .stButton > button,
+            .stFormSubmitButton > button,
+            .stDownloadButton > button {
+                background: var(--asbo-surface);
+                border-color: var(--asbo-border-strong);
+                color: var(--asbo-text);
+            }
+            .stButton > button:disabled,
+            .stFormSubmitButton > button:disabled {
+                background: #161b26;
+                border-color: var(--asbo-border);
+                color: #6b7280;
+            }
+
+            /* Tabs */
+            div[data-testid="stTabs"] [data-baseweb="tab-list"] {
+                background: var(--asbo-surface-subtle);
+            }
+            div[data-testid="stTabs"] [aria-selected="true"] {
+                background: var(--asbo-surface);
+                color: var(--asbo-primary-dark);
+            }
+
+            /* Tables */
+            div[data-testid="stTable"] thead tr th {
+                background: var(--asbo-surface-subtle);
+                color: var(--asbo-text);
+            }
+
+            /* Form labels, captions, expander summaries, small secondary text */
+            div[data-testid="stWidgetLabel"] p { color: var(--asbo-text); }
+            div[data-testid="stExpander"] summary { color: var(--asbo-text); }
+            [data-testid="stCaptionContainer"] { color: var(--asbo-muted); }
+
+            /* Danger notice text (was hardcoded dark red) */
+            .asbo-danger,
+            .asbo-danger p { color: #fca5a5; }
+            .asbo-danger strong { color: #fecaca; }
+
+            /* Login screen brand text (was hardcoded navy on dark) */
+            .asbo-login-brand-name { color: #e2e8f0 !important; }
+            .asbo-login-brand-sub { color: #9aa4b2 !important; }
+        }
         </style>
         """,
         unsafe_allow_html=True,

@@ -189,8 +189,14 @@ def render_grouped_top_nav(active_page: str):
                         target_table="app_users",
                         description=f"{st.session_state.get('display_name', '')} 로그아웃",
                     )
+                    try:
+                        from asbo.core.remember import clear_remember_me
+                        clear_remember_me()
+                    except Exception:
+                        pass
                     for key in ("user_id", "username", "display_name", "role", "member_id"):
                         st.session_state.pop(key, None)
+                    st.session_state["_remember_checked"] = True
                     st.rerun()
 
 

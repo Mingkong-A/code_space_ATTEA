@@ -637,12 +637,16 @@ today = date.today()
 # Initialise with defaults so viewer-path code that references these vars is safe
 selected_budget_year = today.year
 selected_budget_month = today.month
+# Defined for all roles; only the admin/manager branch lets the user change the
+# target month. Loaded after the role block so the read-only summary never
+# references an undefined variable (previously crashed for viewers).
+selected_budget_df = None
 
 st.divider()
 render_section_header("월별 예산 목표 관리")
 
 if not has_role("admin", "manager"):
-    st.info(PERMISSION_MSG)
+    st.info("예산 수정은 운영진 권한이 필요합니다.")
 else:
     st.info(
         "연도와 월별 예산 목표를 저장합니다. 같은 연도와 월을 다시 저장하면 "
@@ -728,6 +732,13 @@ else:
                     f"{total_budget_input:,.0f}원이 저장되었습니다."
                 )
                 st.rerun()
+
+# Load the selected month's budget for the read-only summary shown to every role.
+if selected_budget_df is None:
+    selected_budget_df = load_monthly_budget(
+        selected_budget_year,
+        selected_budget_month,
+    )
 
 metrics_df = load_budget_metrics(date_column)
 recent_transactions_df = load_recent_transactions(date_column)
