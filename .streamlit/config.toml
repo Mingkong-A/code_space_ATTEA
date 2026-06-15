@@ -1,0 +1,11 @@
+# ASBO Streamlit configuration.
+# IMPORTANT: never put secrets here — secrets live in secrets.toml (untracked).
+
+[client]
+# Hide Python tracebacks and raw exception details (which can embed SQL text,
+# table/column names, and DB errors) from the browser for ALL users.
+# Technical details are still written to the server logs.
+showErrorDetails = "none"
+
+[browser]
+gatherUsageStats = false

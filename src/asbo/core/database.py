@@ -31,7 +31,7 @@ def clear_data_caches() -> None:
 
 def run_query(
     query: str,
-    error_message: str = "데이터베이스 연결 또는 조회 중 오류가 발생했습니다.",
+    error_message: str = "데이터를 불러오는 중 문제가 발생했습니다. 잠시 후 다시 시도해주세요.",
     ttl: int = 0,
 ) -> pd.DataFrame:
     """Execute a SQL query and return a DataFrame.

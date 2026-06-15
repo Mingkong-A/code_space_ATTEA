@@ -1,5 +1,6 @@
 """Authentication, member-verified signup, and role-based access control for ASBO."""
 import functools
+import logging
 import time
 
 import streamlit as st
@@ -447,7 +448,8 @@ def _create_viewer_account(
     try:
         pw_hash = get_password_hash(password)
     except RuntimeError as exc:
-        st.error(str(exc))
+        logging.getLogger(__name__).error("Signup hashing unavailable: %s", type(exc).__name__)
+        st.error("처리 중 문제가 발생했습니다. 잠시 후 다시 시도해주세요.")
         return None
     try:
         new_id = _insert_app_user(

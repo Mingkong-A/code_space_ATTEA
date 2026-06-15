@@ -121,9 +121,9 @@ if submitted:
             del current_pw, stored_hash
             try:
                 new_hash = get_password_hash(new_pw)
-            except RuntimeError as exc:
+            except RuntimeError:
                 del new_pw
-                st.error(str(exc))
+                st.error("처리 중 문제가 발생했습니다. 잠시 후 다시 시도해주세요.")
                 st.stop()
             del new_pw
             ok = _update_password_hash(user_id, new_hash)
