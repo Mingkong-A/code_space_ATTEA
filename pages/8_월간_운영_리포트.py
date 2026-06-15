@@ -53,8 +53,7 @@ def get_available_column(table_name, candidates):
         ORDER BY CASE column_name {priority_sql} ELSE 99 END
         LIMIT 1;
         """,
-        f"{table_name}의 날짜 컬럼을 확인하는 중 오류가 발생했습니다.",
-    )
+        f"{table_name}의 날짜 컬럼을 확인하는 중 오류가 발생했습니다.", ttl=90)
     if result_df.empty:
         return None
     return str(result_df.loc[0, "column_name"])
@@ -71,8 +70,7 @@ def has_column(table_name, column_name):
               AND column_name = '{column_name}'
         ) AS column_exists;
         """,
-        f"{table_name}.{column_name} 컬럼을 확인하는 중 오류가 발생했습니다.",
-    )
+        f"{table_name}.{column_name} 컬럼을 확인하는 중 오류가 발생했습니다.", ttl=90)
     if result_df.empty:
         return False
     return bool(result_df.loc[0, "column_exists"])
@@ -110,8 +108,7 @@ def load_month_sessions(year, month):
             sessions.memo
         ORDER BY sessions.session_date DESC, sessions.id DESC;
         """,
-        "해당 월 세션 목록을 불러오는 중 오류가 발생했습니다.",
-    )
+        "해당 월 세션 목록을 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def load_month_participation(year, month):
@@ -138,8 +135,7 @@ def load_month_participation(year, month):
         GROUP BY members.id, members.name, members.role
         ORDER BY participation_count DESC, members.name;
         """,
-        "해당 월 부원 참여 요약을 불러오는 중 오류가 발생했습니다.",
-    )
+        "해당 월 부원 참여 요약을 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def load_month_transactions(year, month, date_column):
@@ -154,8 +150,7 @@ def load_month_transactions(year, month, date_column):
             ORDER BY id DESC
             LIMIT 200;
             """,
-            "전체 거래 내역을 불러오는 중 오류가 발생했습니다.",
-        )
+            "전체 거래 내역을 불러오는 중 오류가 발생했습니다.", ttl=90)
 
     month_start, next_month = month_bounds_sql(year, month)
     return run_query(
@@ -170,8 +165,7 @@ def load_month_transactions(year, month, date_column):
           AND "{date_column}" < {next_month}
         ORDER BY "{date_column}" DESC, id DESC;
         """,
-        "해당 월 거래 내역을 불러오는 중 오류가 발생했습니다.",
-    )
+        "해당 월 거래 내역을 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def load_expense_total(year, month, date_column):
@@ -190,8 +184,7 @@ def load_expense_total(year, month, date_column):
         WHERE type IN ('expense', 'loss', '지출', '손실')
         {date_filter};
         """,
-        "지출 합계를 불러오는 중 오류가 발생했습니다.",
-    )
+        "지출 합계를 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def load_month_usage(year, month, has_created_at):
@@ -227,8 +220,7 @@ def load_month_usage(year, month, has_created_at):
         ORDER BY total_used_quantity DESC, usage_record_count DESC
         LIMIT 10;
         """,
-        "해당 월 재료 사용량을 불러오는 중 오류가 발생했습니다.",
-    )
+        "해당 월 재료 사용량을 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def load_month_usage_record_count(year, month, has_created_at):
@@ -243,8 +235,7 @@ def load_month_usage_record_count(year, month, has_created_at):
         WHERE created_at >= {month_start}
           AND created_at < {next_month};
         """,
-        "해당 월 재료 사용 기록 수를 불러오는 중 오류가 발생했습니다.",
-    )
+        "해당 월 재료 사용 기록 수를 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def load_reorder_ingredients(has_is_essential):
@@ -294,8 +285,7 @@ def load_reorder_ingredients(has_is_essential):
             END,
             ingredients.name;
         """,
-        "현재 발주 필요 재료를 불러오는 중 오류가 발생했습니다.",
-    )
+        "현재 발주 필요 재료를 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def scalar_value(dataframe, column, default=0):

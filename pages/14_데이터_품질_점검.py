@@ -416,8 +416,7 @@ def load_data_quality_issues():
             issue_code,
             related_data;
         """,
-        "데이터 품질 점검 중 오류가 발생했습니다.",
-    )
+        "데이터 품질 점검 중 오류가 발생했습니다.", ttl=90)
 
 
 def dataframe_to_csv(dataframe):

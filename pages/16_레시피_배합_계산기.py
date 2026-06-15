@@ -40,8 +40,7 @@ def load_recipes():
         FROM recipes
         ORDER BY category, name;
         """,
-        "레시피 목록을 불러오는 중 오류가 발생했습니다.",
-    )
+        "레시피 목록을 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def load_recipe_ingredients(recipe_id):
@@ -77,8 +76,7 @@ def load_recipe_ingredients(recipe_id):
         WHERE ri.recipe_id = {int(recipe_id)}
         ORDER BY im.name, ri.id;
         """,
-        "레시피 재료와 사용 가능 재고를 불러오는 중 오류가 발생했습니다.",
-    )
+        "레시피 재료와 사용 가능 재고를 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def calculate_scaled_ingredients(ingredient_df, scale_factor):

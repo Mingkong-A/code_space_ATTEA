@@ -1,5 +1,6 @@
 """Authentication, member-verified signup, and role-based access control for ASBO."""
 import functools
+import time
 
 import streamlit as st
 from sqlalchemy import text
@@ -7,7 +8,6 @@ from sqlalchemy import text
 from asbo.core.activity_logger import log_activity
 from asbo.core.database import get_connection
 from asbo.core.remember import (
-    clear_remember_me,
     cookies_available,
     forget_username,
     get_remembered_username,
@@ -15,8 +15,43 @@ from asbo.core.remember import (
     prime_cookies,
     remember_table_exists,
     remember_username,
+    revoke_remember_on_logout,
     try_restore_session,
 )
+
+# Login session lifetime: force re-login after 1 day, matching remember-me.
+_SESSION_TTL_SECONDS = 24 * 60 * 60
+
+SESSION_EXPIRED_MSG = "로그인 시간이 만료되었습니다. 다시 로그인해주세요."
+REMEMBER_EXPIRED_MSG = "자동 로그인 정보가 만료되었습니다. 다시 로그인해주세요."
+
+
+def _session_expired() -> bool:
+    """True if the active login is older than the 1-day session lifetime."""
+    login_at = st.session_state.get("login_at")
+    if login_at is None:
+        return False
+    try:
+        return (time.time() - float(login_at)) > _SESSION_TTL_SECONDS
+    except (TypeError, ValueError):
+        return False
+
+
+def _expire_session() -> None:
+    """Tear down an expired login: revoke token, clear cookie + session_state."""
+    try:
+        # Revoke by user_id (cookies aren't primed while logged in) + delete cookie.
+        revoke_remember_on_logout(st.session_state.get("user_id"))
+    except Exception:
+        pass
+    log_activity(
+        "remember_me_token_expired",
+        target_table="app_users",
+        target_id=str(st.session_state.get("user_id", "")),
+        description="로그인 세션 만료로 자동 로그아웃",
+    )
+    for key in ("user_id", "username", "display_name", "role", "member_id", "login_at"):
+        st.session_state.pop(key, None)
 
 
 def _remember_table_ready() -> bool:
@@ -146,10 +181,10 @@ def logout_button(key: str = "asbo_logout_standalone") -> None:
     """Render a standalone logout button that clears session and reruns."""
     if st.button("로그아웃", key=key, use_container_width=True):
         try:
-            clear_remember_me()
+            revoke_remember_on_logout(st.session_state.get("user_id"))
         except Exception:
             pass
-        for k in ("user_id", "username", "display_name", "role", "member_id"):
+        for k in ("user_id", "username", "display_name", "role", "member_id", "login_at"):
             st.session_state.pop(k, None)
         st.session_state["_remember_checked"] = True
         st.rerun()
@@ -571,14 +606,29 @@ def require_login() -> None:
     Call after apply_global_style() and before rendering page content.
     """
     # Load cookies once per run (must happen before any restore / read).
-    prime_cookies()
-
     if "user_id" in st.session_state:
+        # Already logged in: skip ALL remember-me cookie/token work (no priming,
+        # no DB token validation) so navigation and widget reruns stay fast.
+        # Enforce the 1-day session lifetime even for a long-open tab.
+        if _session_expired():
+            _expire_session()
+            st.warning(SESSION_EXPIRED_MSG)
+            _render_login_page()
+            st.stop()
         # Perform any deferred cookie writes from a just-completed login.
         _process_pending_remember()
         return
 
+    # No active session — load cookies once and attempt remember-me restore.
+    prime_cookies()
     # Try to restore a previous session from a secure 'remember me' cookie.
+    # IMPORTANT: a failed restore must NOT revoke the token or clear the cookie.
+    # On the first run after a refresh the cookie cache may not be populated yet
+    # (frontend round-trip), and a read replica can briefly lag a just-created
+    # token. Revoking here would permanently break a still-valid token. Tokens are
+    # only revoked on logout / password change / reset / deactivation / real
+    # expiry. An invalid cookie simply fails to restore and expires on its own
+    # (<= 1 day); the next run/refresh retries restore naturally.
     restored = try_restore_session()
     if restored is not None:
         log_activity(
@@ -709,6 +759,8 @@ def _render_login_page() -> None:
                         st.session_state["display_name"] = user["display_name"]
                         st.session_state["role"] = user["role"]
                         st.session_state["member_id"] = user["member_id"]
+                        # Start the 1-day session clock.
+                        st.session_state["login_at"] = time.time()
 
                         # Defer cookie writes to the next run. Writing a cookie and
                         # calling st.rerun() in the same run discards the cookie

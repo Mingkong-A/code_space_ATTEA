@@ -51,8 +51,7 @@ def has_column(table_name, column_name):
               AND column_name = '{column_name}'
         ) AS column_exists;
         """,
-        f"{table_name}.{column_name} 컬럼을 확인하는 중 오류가 발생했습니다.",
-    )
+        f"{table_name}.{column_name} 컬럼을 확인하는 중 오류가 발생했습니다.", ttl=90)
     if result_df.empty:
         return False
     return bool(result_df.loc[0, "column_exists"])
@@ -79,8 +78,7 @@ def get_transaction_date_column():
         ORDER BY CASE column_name {priority} ELSE 99 END
         LIMIT 1;
         """,
-        "거래 날짜 컬럼을 확인하는 중 오류가 발생했습니다.",
-    )
+        "거래 날짜 컬럼을 확인하는 중 오류가 발생했습니다.", ttl=90)
     if result_df.empty:
         return None
     return str(result_df.loc[0, "column_name"])
@@ -117,8 +115,7 @@ def load_stock_alerts():
             batches.expiration_date ASC,
             batches.id ASC;
         """,
-        "재고 알림을 불러오는 중 오류가 발생했습니다.",
-    )
+        "재고 알림을 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def load_reorder_ingredients(has_is_essential):
@@ -176,8 +173,7 @@ def load_reorder_ingredients(has_is_essential):
             END,
             ingredients.name;
         """,
-        "발주 필요 재료를 불러오는 중 오류가 발생했습니다.",
-    )
+        "발주 필요 재료를 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 def load_sessions_needing_action():
     return run_query(
@@ -298,8 +294,7 @@ def load_sessions_needing_action():
            OR shortage_ingredient_count > 0
         ORDER BY session_date ASC, session_id ASC;
         """,
-        "준비 확인이 필요한 세션을 불러오는 중 오류가 발생했습니다.",
-    )
+        "준비 확인이 필요한 세션을 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def load_recent_important_transactions(date_column):
@@ -325,8 +320,7 @@ def load_recent_important_transactions(date_column):
         ORDER BY {date_order}id DESC
         LIMIT 30;
         """,
-        "최근 중요 거래를 불러오는 중 오류가 발생했습니다.",
-    )
+        "최근 중요 거래를 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def build_action_center_prompt(

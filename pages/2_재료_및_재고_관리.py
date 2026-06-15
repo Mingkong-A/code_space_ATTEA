@@ -6,7 +6,7 @@ import streamlit as st
 from sqlalchemy import text
 
 from asbo.core.activity_logger import log_activity
-from asbo.core.database import get_connection, run_query
+from asbo.core.database import clear_data_caches, get_connection, run_query
 from asbo.core.auth import require_login
 from asbo.core.permissions import PERMISSION_MSG, has_role
 from asbo.ui.components import danger_notice
@@ -149,6 +149,7 @@ def update_ingredient_reorder_threshold(
                 },
             )
             session.commit()
+            clear_data_caches()
         return True
     except Exception:
         st.error(
@@ -247,6 +248,7 @@ def add_stock_batch(ingredient_id, expiration_date, current_quantity):
                 }
             )
             session.commit()
+            clear_data_caches()
 
         return True
 
@@ -317,6 +319,7 @@ def register_ingredient_purchase(
                     },
                 )
                 session.commit()
+                clear_data_caches()
             except Exception:
                 session.rollback()
                 raise
@@ -419,6 +422,7 @@ def adjust_stock_batch(
                     },
                 )
                 session.commit()
+                clear_data_caches()
             except Exception:
                 session.rollback()
                 raise
@@ -461,6 +465,7 @@ def update_stock_batch(stock_id, expiration_date, current_quantity):
                 }
             )
             session.commit()
+            clear_data_caches()
 
         return True
 
@@ -485,6 +490,7 @@ def delete_stock_batch(stock_id):
                 }
             )
             session.commit()
+            clear_data_caches()
 
         return True
 

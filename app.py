@@ -95,8 +95,7 @@ def get_inventory_metrics():
                         < COALESCE(im.min_stock_quantity, 0)
             ) AS shortage_count;
         """,
-        "재고 운영 지표를 불러오는 중 오류가 발생했습니다.",
-    )
+        "재고 운영 지표를 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def get_completed_session_count():
@@ -106,8 +105,7 @@ def get_completed_session_count():
         FROM baking_sessions
         WHERE status = 'completed';
         """,
-        "완료 세션 수를 불러오는 중 오류가 발생했습니다.",
-    )
+        "완료 세션 수를 불러오는 중 오류가 발생했습니다.", ttl=90)
     return int(get_scalar(df, "completed_count"))
 
 
@@ -117,8 +115,7 @@ def get_member_count():
         SELECT COUNT(id) AS member_count
         FROM members;
         """,
-        "부원 현황을 불러오는 중 오류가 발생했습니다.",
-    )
+        "부원 현황을 불러오는 중 오류가 발생했습니다.", ttl=90)
     return int(get_scalar(df, "member_count"))
 
 
@@ -130,8 +127,7 @@ def get_upcoming_session_count():
         WHERE status = 'planned'
           AND session_date >= CURRENT_DATE;
         """,
-        "예정 세션 수를 불러오는 중 오류가 발생했습니다.",
-    )
+        "예정 세션 수를 불러오는 중 오류가 발생했습니다.", ttl=90)
     return int(get_scalar(df, "upcoming_count"))
 
 
@@ -178,8 +174,7 @@ def get_budget_summary():
             ) AS total_loss
         FROM transactions;
         """,
-        "전체 예산 현황을 불러오는 중 오류가 발생했습니다.",
-    )
+        "전체 예산 현황을 불러오는 중 오류가 발생했습니다.", ttl=90)
     total_income = float(get_scalar(df, "total_income"))
     total_expense = float(get_scalar(df, "total_expense"))
     total_loss = float(get_scalar(df, "total_loss"))
@@ -205,8 +200,7 @@ def get_transaction_date_column():
         ORDER BY CASE column_name {priority} ELSE 99 END
         LIMIT 1;
         """,
-        "거래 날짜 컬럼 정보를 확인하는 중 오류가 발생했습니다.",
-    )
+        "거래 날짜 컬럼 정보를 확인하는 중 오류가 발생했습니다.", ttl=90)
     if df.empty:
         return None
     return str(df.loc[0, "column_name"])
@@ -223,8 +217,7 @@ def get_expense_summary(date_column):
               AND {date_column} < DATE_TRUNC('month', CURRENT_DATE)
                   + INTERVAL '1 month';
             """,
-            "이번 달 지출 금액을 불러오는 중 오류가 발생했습니다.",
-        )
+            "이번 달 지출 금액을 불러오는 중 오류가 발생했습니다.", ttl=90)
         return float(get_scalar(df, "expense_amount")), "이번 달 지출 금액"
 
     df = run_query(
@@ -233,8 +226,7 @@ def get_expense_summary(date_column):
         FROM transactions
         WHERE type IN ('expense', '지출');
         """,
-        "총 지출 금액을 불러오는 중 오류가 발생했습니다.",
-    )
+        "총 지출 금액을 불러오는 중 오류가 발생했습니다.", ttl=90)
     return float(get_scalar(df, "expense_amount")), "총 지출 금액 (날짜 없음)"
 
 
@@ -256,8 +248,7 @@ def get_expiring_stock():
           AND sb.expiration_date <= CURRENT_DATE + INTERVAL '7 days'
         ORDER BY sb.expiration_date ASC, sb.id ASC;
         """,
-        "유통기한 임박 재고를 불러오는 중 오류가 발생했습니다.",
-    )
+        "유통기한 임박 재고를 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def get_shortage_ingredients():
@@ -306,8 +297,7 @@ def get_shortage_ingredients():
             im.category NULLS LAST,
             im.name;
         """,
-        "발주 검토 재료를 불러오는 중 오류가 발생했습니다.",
-    )
+        "발주 검토 재료를 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def get_recent_expenses(date_column):
@@ -324,8 +314,7 @@ def get_recent_expenses(date_column):
             ORDER BY {date_column} DESC NULLS LAST, id DESC
             LIMIT 10;
             """,
-            "최근 지출 내역을 불러오는 중 오류가 발생했습니다.",
-        )
+            "최근 지출 내역을 불러오는 중 오류가 발생했습니다.", ttl=90)
 
     return run_query(
         """
@@ -335,8 +324,7 @@ def get_recent_expenses(date_column):
         ORDER BY id DESC
         LIMIT 10;
         """,
-        "최근 지출 내역을 불러오는 중 오류가 발생했습니다.",
-    )
+        "최근 지출 내역을 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def get_recent_sessions():
@@ -347,8 +335,7 @@ def get_recent_sessions():
         ORDER BY session_date DESC, id DESC
         LIMIT 10;
         """,
-        "최근 세션을 불러오는 중 오류가 발생했습니다.",
-    )
+        "최근 세션을 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 inventory_metrics_df = get_inventory_metrics()

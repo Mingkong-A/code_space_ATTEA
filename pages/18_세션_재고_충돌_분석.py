@@ -53,8 +53,7 @@ def load_planned_sessions(start_date, end_date):
             bs.status
         ORDER BY bs.session_date, bs.id;
         """,
-        "분석 대상 예정 세션을 불러오는 중 오류가 발생했습니다.",
-    )
+        "분석 대상 예정 세션을 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def load_session_ingredient_requirements(start_date, end_date):
@@ -112,8 +111,7 @@ def load_session_ingredient_requirements(start_date, end_date):
             im.unit_price
         ORDER BY bs.session_date, bs.id, im.name;
         """,
-        "세션별 필요 재료를 불러오는 중 오류가 발생했습니다.",
-    )
+        "세션별 필요 재료를 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def load_usable_stock():
@@ -127,8 +125,7 @@ def load_usable_stock():
           AND expiration_date >= CURRENT_DATE
         GROUP BY ingredient_id;
         """,
-        "현재 사용 가능한 재고를 불러오는 중 오류가 발생했습니다.",
-    )
+        "현재 사용 가능한 재고를 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def format_quantity(value):

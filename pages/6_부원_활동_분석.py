@@ -97,8 +97,7 @@ def load_member_activity_summary():
             ON m.id = p.member_id
         ORDER BY m.name;
         """,
-        "부원 활동 요약을 불러오는 중 오류가 발생했습니다.",
-    )
+        "부원 활동 요약을 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def load_member_role_history():
@@ -117,8 +116,7 @@ def load_member_role_history():
             ON sm.session_id = bs.id
         ORDER BY bs.session_date DESC, bs.id DESC, m.name;
         """,
-        "부원별 담당 역할 기록을 불러오는 중 오류가 발생했습니다.",
-    )
+        "부원별 담당 역할 기록을 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def load_sessions():
@@ -128,8 +126,7 @@ def load_sessions():
         FROM baking_sessions
         ORDER BY session_date DESC, id DESC;
         """,
-        "세션 목록을 불러오는 중 오류가 발생했습니다.",
-    )
+        "세션 목록을 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def load_session_team(session_id):
@@ -159,8 +156,7 @@ def load_session_team(session_id):
         WHERE sm.session_id = {session_id}
         ORDER BY m.name;
         """,
-        "선택한 세션의 참여 부원 정보를 불러오는 중 오류가 발생했습니다.",
-    )
+        "선택한 세션의 참여 부원 정보를 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def build_team_advice_prompt(baking_session, team_df):

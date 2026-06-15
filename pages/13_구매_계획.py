@@ -89,8 +89,7 @@ def load_purchase_plan():
             ingredients.category,
             ingredients.name;
         """,
-        "구매 계획 데이터를 불러오는 중 오류가 발생했습니다.",
-    )
+        "구매 계획 데이터를 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def dataframe_to_csv(dataframe):

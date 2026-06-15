@@ -5,7 +5,7 @@ import pandas as pd
 import streamlit as st
 from sqlalchemy import text
 
-from asbo.core.database import get_connection, run_query
+from asbo.core.database import clear_data_caches, get_connection, run_query
 from asbo.core.activity_logger import log_activity
 from asbo.core.auth import require_login
 from asbo.core.permissions import PERMISSION_MSG, has_role
@@ -110,6 +110,7 @@ def register_income(amount, income_type, memo):
                 },
             )
             session.commit()
+            clear_data_caches()
         return True
     except Exception:
         st.error(
@@ -154,6 +155,7 @@ def save_monthly_budget(budget_year, budget_month, total_budget, memo):
                     },
                 )
                 session.commit()
+                clear_data_caches()
             except Exception:
                 session.rollback()
                 raise

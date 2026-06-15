@@ -2,7 +2,7 @@ import pandas as pd
 import streamlit as st
 from sqlalchemy import text
 
-from asbo.core.database import get_connection, run_query
+from asbo.core.database import clear_data_caches, get_connection, run_query
 from asbo.ui.components import danger_notice
 from asbo.ui.layout import render_page_header, render_section_header
 
@@ -104,6 +104,7 @@ def update_recipe(recipe_id, name, category, base_unit_count, unit_type):
                 }
             )
             session.commit()
+            clear_data_caches()
 
         return True
 
@@ -146,6 +147,7 @@ def add_recipe_ingredient(recipe_id, ingredient_id, required_quantity, note):
                 }
             )
             session.commit()
+            clear_data_caches()
 
         return True
 
@@ -176,6 +178,7 @@ def update_recipe_ingredient(recipe_ingredient_id, required_quantity, note):
                 }
             )
             session.commit()
+            clear_data_caches()
 
         return True
 
@@ -201,6 +204,7 @@ def delete_recipe_ingredient(recipe_ingredient_id):
                 }
             )
             session.commit()
+            clear_data_caches()
 
         return True
 

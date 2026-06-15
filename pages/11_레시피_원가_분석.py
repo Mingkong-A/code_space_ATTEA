@@ -62,8 +62,7 @@ def load_recipe_cost_data():
             ON recipe_ingredients.ingredient_id = ingredients.id
         ORDER BY recipes.category, recipes.name, ingredients.name;
         """,
-        "레시피 원가 분석 데이터를 불러오는 중 오류가 발생했습니다.",
-    )
+        "레시피 원가 분석 데이터를 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def calculate_recipe_costs(cost_data_df):

@@ -90,7 +90,7 @@ def load_activity_logs(
                     FROM activity_logs
                     WHERE {where}
                     ORDER BY created_at DESC
-                    LIMIT 1000
+                    LIMIT 300
                 """),
                 params,
             ).fetchall()
@@ -153,7 +153,7 @@ else:
     )
 
     st.dataframe(display_df, use_container_width=True, hide_index=True)
-    st.caption(f"총 {len(display_df)}건 (최대 1,000건 표시)")
+    st.caption(f"총 {len(display_df)}건 (최근 최대 300건 표시)")
 
     csv_bytes = display_df.to_csv(index=False).encode("utf-8-sig")
     st.download_button(

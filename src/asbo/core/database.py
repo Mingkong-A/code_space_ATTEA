@@ -9,7 +9,24 @@ logger = logging.getLogger(__name__)
 
 @st.cache_resource
 def get_connection():
+    # cache_resource: the DB connection/engine is created once and reused across
+    # reruns and sessions (never recreated per rerun). Secrets are read by
+    # st.connection from st.secrets — never hardcoded or logged here.
     return st.connection("supabase_db", type="sql")
+
+
+def clear_data_caches() -> None:
+    """Invalidate cached read-query results after a successful write.
+
+    Clears st.cache_data (which also covers the SQL connection's query cache used
+    by run_query(ttl=...)), so cached SELECTs on the dashboard / analytics pages
+    refresh on their next load. Does NOT touch cache_resource (the DB connection)
+    and never clears or exposes anything sensitive. Safe to call liberally.
+    """
+    try:
+        st.cache_data.clear()
+    except Exception:
+        pass
 
 
 def run_query(

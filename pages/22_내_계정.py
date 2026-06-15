@@ -4,7 +4,8 @@ from sqlalchemy import text
 
 from asbo.core.activity_logger import log_activity
 from asbo.core.auth import get_current_user, get_password_hash, require_login, verify_password
-from asbo.core.database import get_connection
+from asbo.core.database import clear_data_caches, get_connection
+from asbo.core.remember import clear_remember_me, revoke_all_tokens_for_user
 from asbo.ui.layout import render_page_header, render_section_header
 from asbo.ui.navigation import render_grouped_sidebar_nav, render_top_nav
 from asbo.ui.styles import apply_global_style
@@ -61,6 +62,7 @@ def _update_password_hash(uid: int, new_hash: str) -> bool:
                 {"h": new_hash, "id": uid},
             )
             session.commit()
+            clear_data_caches()
         return True
     except Exception:
         return False
@@ -132,6 +134,16 @@ if submitted:
                     target_table="app_users",
                     target_id=str(user_id),
                     description="사용자가 비밀번호를 변경했습니다.",
+                )
+                # Invalidate all auto-login tokens for this user and clear the
+                # current remember-me cookie (the current session continues).
+                revoke_all_tokens_for_user(user_id)
+                clear_remember_me()
+                log_activity(
+                    "remember_tokens_revoked_after_password_change",
+                    target_table="app_users",
+                    target_id=str(user_id),
+                    description="비밀번호 변경으로 자동 로그인 토큰 전체 무효화",
                 )
                 st.session_state["pw_change_success"] = "비밀번호가 성공적으로 변경되었습니다."
                 st.rerun()

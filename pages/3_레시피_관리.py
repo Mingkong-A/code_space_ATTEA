@@ -6,7 +6,7 @@ from sqlalchemy import text
 from asbo.core.activity_logger import log_activity
 from asbo.core.auth import require_login
 from asbo.core.permissions import PERMISSION_MSG, has_role
-from asbo.core.database import get_connection, run_query
+from asbo.core.database import clear_data_caches, get_connection, run_query
 from asbo.features.recipe_detail import show_recipe_detail
 from asbo.services.gemini_service import call_gemini, get_gemini_error_message
 from asbo.ui.layout import render_page_header, render_section_header
@@ -301,6 +301,7 @@ def add_recipe(name, category, base_unit_count, unit_type):
                 }
             )
             session.commit()
+            clear_data_caches()
 
         return True
 

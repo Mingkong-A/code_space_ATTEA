@@ -62,8 +62,7 @@ def get_transaction_date_column():
         ORDER BY CASE column_name {priority} ELSE 99 END
         LIMIT 1;
         """,
-        "거래 날짜 컬럼을 확인하는 중 오류가 발생했습니다.",
-    )
+        "거래 날짜 컬럼을 확인하는 중 오류가 발생했습니다.", ttl=90)
     if result_df.empty:
         return None
     return str(result_df.loc[0, "column_name"])
@@ -180,8 +179,7 @@ def load_session_events(start_date, end_date):
           AND sessions.session_date < DATE '{end_date.isoformat()}'
         ORDER BY sessions.session_date, sessions.id;
         """,
-        "세션 일정 데이터를 불러오는 중 오류가 발생했습니다.",
-    )
+        "세션 일정 데이터를 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def load_expiration_events(start_date, end_date):
@@ -206,8 +204,7 @@ def load_expiration_events(start_date, end_date):
           AND batches.expiration_date < DATE '{end_date.isoformat()}'
         ORDER BY batches.expiration_date, ingredients.name, batches.id;
         """,
-        "재고 유통기한 일정을 불러오는 중 오류가 발생했습니다.",
-    )
+        "재고 유통기한 일정을 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def load_transaction_events(start_date, end_date, date_column):
@@ -227,8 +224,7 @@ def load_transaction_events(start_date, end_date, date_column):
           AND "{date_column}" < DATE '{end_date.isoformat()}'
         ORDER BY "{date_column}", id;
         """,
-        "거래 일정을 불러오는 중 오류가 발생했습니다.",
-    )
+        "거래 일정을 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def build_calendar_events(

@@ -2,7 +2,7 @@ import _asbo_bootstrap  # noqa: F401  (puts src/ on sys.path)
 import streamlit as st
 from sqlalchemy import text
 
-from asbo.core.database import get_connection, run_query
+from asbo.core.database import clear_data_caches, get_connection, run_query
 from asbo.core.auth import require_login
 from asbo.core.permissions import PERMISSION_MSG, has_role
 from asbo.ui.components import danger_notice
@@ -79,6 +79,7 @@ def add_member(name, student_id, role, pastry_score, bakery_score):
                 }
             )
             session.commit()
+            clear_data_caches()
 
         return True
 
@@ -104,6 +105,7 @@ def delete_member(member_id):
                 }
             )
             session.commit()
+            clear_data_caches()
 
         return True
 

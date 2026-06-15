@@ -11,13 +11,18 @@ Security guarantees:
   table is unavailable, the feature silently no-ops and normal login still works.
 """
 import hashlib
+import logging
 import secrets
+import time
 from datetime import datetime, timedelta
 
 import streamlit as st
 from sqlalchemy import text
 
+from asbo.core.activity_logger import log_activity
 from asbo.core.database import get_connection
+
+logger = logging.getLogger(__name__)
 
 try:  # Optional dependency — feature degrades gracefully if missing.
     import extra_streamlit_components as stx
@@ -26,7 +31,19 @@ except Exception:  # pragma: no cover - import guard
 
 _REMEMBER_COOKIE = "asbo_remember_token"
 _USERNAME_COOKIE = "asbo_remembered_username"
-_TOKEN_TTL_DAYS = 14
+# Remember-me auto-login expires after exactly 1 day (DB token + cookie + session).
+_TOKEN_TTL_DAYS = 1
+_USERNAME_TTL_DAYS = 180  # "아이디 기억하기" only stores the username; may last longer.
+
+
+def _is_secure_context() -> bool:
+    """Best-effort detection of HTTPS so the cookie 'secure' flag works in prod
+    without breaking local HTTP testing (where Secure cookies are dropped)."""
+    try:
+        proto = st.context.headers.get("X-Forwarded-Proto", "")
+        return str(proto).lower() == "https"
+    except Exception:
+        return False
 
 
 # ---------------------------------------------------------------------------
@@ -91,13 +108,28 @@ def _set_cookie(name: str, value: str, ttl_days: int) -> None:
     mgr = _cookie_manager()
     if mgr is None:
         return
+    # 1-day cookie. expires_at takes a datetime (NOT a seconds max_age), so this is
+    # exactly one day — never accidentally 1 second.
+    expires = datetime.now() + timedelta(days=ttl_days)
     try:
-        mgr.set(
-            name,
-            value,
-            expires_at=datetime.now() + timedelta(days=ttl_days),
-            key=f"set_{name}",
-        )
+        try:
+            mgr.set(
+                name,
+                value,
+                expires_at=expires,
+                key=f"set_{name}",
+                # CSRF hardening; Secure only when actually served over HTTPS so
+                # local HTTP testing still works. (httponly is NOT possible:
+                # extra-streamlit-components sets cookies from JS and cannot set
+                # the HttpOnly flag.)
+                secure=_is_secure_context(),
+                same_site="lax",
+            )
+        except TypeError:
+            # The installed cookie-library version may not accept secure/same_site
+            # (the dependency is unpinned). Fall back so the cookie is still set —
+            # functionality must not depend on those optional hardening kwargs.
+            mgr.set(name, value, expires_at=expires, key=f"set_{name}")
         # Reflect immediately in the per-run cache.
         cache = st.session_state.get("_asbo_cookies_cache") or {}
         cache[name] = value
@@ -148,14 +180,20 @@ def _store_token_hash(user_id: int, token_hash: str) -> bool:
         return False
 
 
-def _lookup_user_id_by_token_hash(token_hash: str):
-    """Return user_id for a valid, unexpired, unrevoked token of an active user."""
+def _validate_and_load_by_token(token_hash: str):
+    """Validate a remember-me token AND load the user in a single DB query.
+
+    Valid only if the token_hash matches, the token is unexpired and unrevoked,
+    and the linked app_user is active. Returns the session user dict or None.
+    Selects only the columns needed (no SELECT *). Never cached; never logs the
+    token or token_hash.
+    """
     try:
         conn = get_connection()
         with conn.session as session:
             row = session.execute(
                 text("""
-                    SELECT t.user_id
+                    SELECT u.id, u.username, u.display_name, u.role, u.member_id
                     FROM user_remember_tokens t
                     JOIN app_users u ON u.id = t.user_id
                     WHERE t.token_hash = :th
@@ -166,9 +204,17 @@ def _lookup_user_id_by_token_hash(token_hash: str):
                 """),
                 {"th": token_hash},
             ).fetchone()
-        return int(row.user_id) if row else None
     except Exception:
         return None
+    if row is None:
+        return None
+    return {
+        "user_id": int(row.id),
+        "username": str(row.username),
+        "display_name": str(row.display_name or row.username),
+        "role": str(row.role),
+        "member_id": str(row.member_id) if getattr(row, "member_id", None) else None,
+    }
 
 
 def _revoke_token_hash(token_hash: str) -> None:
@@ -182,6 +228,44 @@ def _revoke_token_hash(token_hash: str) -> None:
                     WHERE token_hash = :th AND revoked_at IS NULL
                 """),
                 {"th": token_hash},
+            )
+            session.commit()
+    except Exception:
+        pass
+
+
+def revoke_all_tokens_for_user(user_id: int) -> None:
+    """Revoke every active remember-me token for a user.
+
+    Used after a password change/reset or account deactivation so any existing
+    auto-login cookie is immediately invalidated server-side. Never logs tokens.
+    """
+    try:
+        conn = get_connection()
+        with conn.session as session:
+            session.execute(
+                text("""
+                    UPDATE user_remember_tokens
+                    SET revoked_at = NOW()
+                    WHERE user_id = :uid AND revoked_at IS NULL
+                """),
+                {"uid": int(user_id)},
+            )
+            session.commit()
+    except Exception:
+        pass
+
+
+def _cleanup_expired_tokens() -> None:
+    """Delete expired/revoked tokens. Called only on login (not every rerun)."""
+    try:
+        conn = get_connection()
+        with conn.session as session:
+            session.execute(
+                text("""
+                    DELETE FROM user_remember_tokens
+                    WHERE expires_at < NOW() OR revoked_at IS NOT NULL
+                """)
             )
             session.commit()
     except Exception:
@@ -207,31 +291,20 @@ def remember_table_exists() -> bool:
         return False
 
 
-def _load_active_user(user_id: int):
-    """Load the session dict for an active user by id, or None."""
+def revoke_remember_on_logout(user_id) -> None:
+    """Logout / session-expiry cleanup: revoke the user's remember tokens and
+    delete the cookie.
+
+    Revokes by user_id (not by reading the cookie token), because cookies are not
+    primed while a user is logged in. This reliably invalidates auto-login
+    server-side without depending on the cookie cache. Never logs token values.
+    """
     try:
-        conn = get_connection()
-        with conn.session as session:
-            row = session.execute(
-                text("""
-                    SELECT id, username, display_name, role, member_id, is_active
-                    FROM app_users
-                    WHERE id = :uid
-                    LIMIT 1
-                """),
-                {"uid": int(user_id)},
-            ).fetchone()
+        if user_id is not None:
+            revoke_all_tokens_for_user(int(user_id))
     except Exception:
-        return None
-    if row is None or not row.is_active:
-        return None
-    return {
-        "user_id": int(row.id),
-        "username": str(row.username),
-        "display_name": str(row.display_name or row.username),
-        "role": str(row.role),
-        "member_id": str(row.member_id) if getattr(row, "member_id", None) else None,
-    }
+        pass
+    _delete_cookie(_REMEMBER_COOKIE)
 
 
 # ---------------------------------------------------------------------------
@@ -245,7 +318,7 @@ def get_remembered_username() -> str:
 
 def remember_username(username: str) -> None:
     if username:
-        _set_cookie(_USERNAME_COOKIE, username, ttl_days=180)
+        _set_cookie(_USERNAME_COOKIE, username, ttl_days=_USERNAME_TTL_DAYS)
 
 
 def forget_username() -> None:
@@ -257,12 +330,28 @@ def forget_username() -> None:
 # ---------------------------------------------------------------------------
 
 def issue_remember_me(user_id: int) -> None:
-    """Create a remember-me token: store its hash in the DB, raw token in a cookie."""
+    """Create a remember-me token: store its hash in the DB, raw token in a cookie.
+
+    Token + cookie both expire after 1 day. Old expired/revoked rows are cleaned
+    up here (login time), not on every rerun, to keep page loads light.
+    """
+    _cleanup_expired_tokens()
     token = secrets.token_urlsafe(32)
     token_hash = _hash_token(token)
     if _store_token_hash(user_id, token_hash):
         _set_cookie(_REMEMBER_COOKIE, token, ttl_days=_TOKEN_TTL_DAYS)
+        log_activity(
+            "remember_me_login_created",
+            target_table="app_users",
+            target_id=str(user_id),
+            description="자동 로그인 토큰 생성 (1일 후 만료)",
+        )
     # token / token_hash are local only and go out of scope here; never logged.
+
+
+def has_remember_cookie() -> bool:
+    """True if a remember-me cookie is present in this browser (value not checked)."""
+    return bool(_get_cookie(_REMEMBER_COOKIE))
 
 
 def clear_remember_me() -> None:
@@ -293,12 +382,13 @@ def try_restore_session() -> dict | None:
     if st.session_state.get("_asbo_restore_failed_token") == token:
         return None
 
-    user_id = _lookup_user_id_by_token_hash(_hash_token(token))
-    if user_id is None:
-        st.session_state["_asbo_restore_failed_token"] = token
-        return None
-
-    user = _load_active_user(user_id)
+    # Single lightweight query: validate token + load user fields together.
+    _t0 = time.perf_counter()
+    user = _validate_and_load_by_token(_hash_token(token))
+    logger.debug(
+        "remember-me token validation took %.1f ms",
+        (time.perf_counter() - _t0) * 1000.0,
+    )
     if user is None:
         st.session_state["_asbo_restore_failed_token"] = token
         return None
@@ -308,4 +398,6 @@ def try_restore_session() -> dict | None:
     st.session_state["display_name"] = user["display_name"]
     st.session_state["role"] = user["role"]
     st.session_state["member_id"] = user["member_id"]
+    # Start a fresh 1-day session clock on restore.
+    st.session_state["login_at"] = time.time()
     return user

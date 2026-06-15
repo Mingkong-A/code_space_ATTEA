@@ -6,7 +6,8 @@ from sqlalchemy import text
 from asbo.core.activity_logger import log_activity
 from asbo.core.auth import MEMBER_NOT_FOUND_MSG, _find_member, _username_exists, create_user_account, get_password_hash, require_login
 from asbo.core.permissions import ADMIN_ONLY_MSG, can_admin
-from asbo.core.database import get_connection, run_query
+from asbo.core.database import clear_data_caches, get_connection, run_query
+from asbo.core.remember import revoke_all_tokens_for_user
 from asbo.ui.layout import render_page_header, render_section_header
 from asbo.ui.navigation import render_grouped_sidebar_nav, render_top_nav
 from asbo.ui.styles import apply_global_style
@@ -67,6 +68,7 @@ def approve_user(user_id: int) -> bool:
                 {"id": user_id},
             )
             session.commit()
+            clear_data_caches()
         return True
     except Exception:
         return False
@@ -82,6 +84,7 @@ def delete_pending_user(user_id: int) -> bool:
                 {"id": user_id},
             )
             session.commit()
+            clear_data_caches()
         return True
     except Exception:
         return False
@@ -96,6 +99,7 @@ def reset_user_password(user_id: int, new_hash: str) -> bool:
                 {"h": new_hash, "id": user_id},
             )
             session.commit()
+            clear_data_caches()
         return True
     except Exception:
         return False
@@ -114,6 +118,7 @@ def update_user(user_id: int, role: str, is_active: bool) -> bool:
                 {"role": role, "is_active": is_active, "user_id": user_id},
             )
             session.commit()
+            clear_data_caches()
         return True
     except Exception:
         return False
@@ -418,6 +423,16 @@ with tab_edit:
                         f"상태: {'활성' if new_active else '비활성'}"
                     ),
                 )
+                # On deactivation, revoke that user's auto-login tokens so a
+                # lingering remember-me cookie can never restore the account.
+                if not new_active:
+                    revoke_all_tokens_for_user(int(selected_user_id))
+                    log_activity(
+                        "remember_tokens_revoked_after_deactivation",
+                        target_table="app_users",
+                        target_id=str(selected_user_id),
+                        description="계정 비활성화로 자동 로그인 토큰 전체 무효화",
+                    )
                 st.session_state["user_mgmt_success"] = (
                     f"사용자 '{selected_user['username']}'의 정보가 업데이트되었습니다."
                 )
@@ -501,6 +516,15 @@ with tab_reset:
                         target_table="app_users",
                         target_id=str(selected_reset_user_id),
                         description=f"관리자가 '{selected_reset_user['username']}' 비밀번호를 초기화했습니다.",
+                    )
+                    # Invalidate the target user's auto-login tokens so the old
+                    # password's remember-me cookie can no longer restore them.
+                    revoke_all_tokens_for_user(int(selected_reset_user_id))
+                    log_activity(
+                        "remember_tokens_revoked_after_admin_reset",
+                        target_table="app_users",
+                        target_id=str(selected_reset_user_id),
+                        description="관리자 비밀번호 초기화로 자동 로그인 토큰 전체 무효화",
                     )
                     st.session_state["user_mgmt_success"] = (
                         f"'{selected_reset_user['username']}'의 비밀번호가 초기화되었습니다."

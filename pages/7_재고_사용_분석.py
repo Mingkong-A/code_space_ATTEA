@@ -39,8 +39,7 @@ def has_is_essential_column():
               AND column_name = 'is_essential'
         ) AS has_is_essential;
         """,
-        "필수 재료 컬럼을 확인하는 중 오류가 발생했습니다.",
-    )
+        "필수 재료 컬럼을 확인하는 중 오류가 발생했습니다.", ttl=90)
     if column_df.empty:
         return False
     return bool(column_df.loc[0, "has_is_essential"])
@@ -114,8 +113,7 @@ def load_inventory_usage_summary():
             ON im.id = stock.ingredient_id
         ORDER BY im.category, im.name;
         """,
-        "재고 사용 분석 데이터를 불러오는 중 오류가 발생했습니다.",
-    )
+        "재고 사용 분석 데이터를 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def load_recent_usage_history():
@@ -140,8 +138,7 @@ def load_recent_usage_history():
         ORDER BY logs.created_at DESC, logs.id DESC
         LIMIT 100;
         """,
-        "최근 재료 사용 이력을 불러오는 중 오류가 발생했습니다.",
-    )
+        "최근 재료 사용 이력을 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def build_reorder_priority_prompt(reorder_df, top_usage_df):

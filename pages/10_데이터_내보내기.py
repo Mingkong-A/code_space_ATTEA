@@ -51,8 +51,7 @@ def has_column(table_name, column_name):
               AND column_name = '{column_name}'
         ) AS column_exists;
         """,
-        f"{table_name}.{column_name} 컬럼을 확인하는 중 오류가 발생했습니다.",
-    )
+        f"{table_name}.{column_name} 컬럼을 확인하는 중 오류가 발생했습니다.", ttl=90)
     if result_df.empty:
         return False
     return bool(result_df.loc[0, "column_exists"])
@@ -79,8 +78,7 @@ def get_transaction_date_column():
         ORDER BY CASE column_name {priority} ELSE 99 END
         LIMIT 1;
         """,
-        "거래 날짜 컬럼을 확인하는 중 오류가 발생했습니다.",
-    )
+        "거래 날짜 컬럼을 확인하는 중 오류가 발생했습니다.", ttl=90)
     if result_df.empty:
         return None
     return str(result_df.loc[0, "column_name"])
@@ -94,8 +92,7 @@ def load_session_date_bounds():
             MAX(session_date) AS max_date
         FROM baking_sessions;
         """,
-        "세션 날짜 범위를 불러오는 중 오류가 발생했습니다.",
-    )
+        "세션 날짜 범위를 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def load_transaction_date_bounds(date_column):
@@ -108,8 +105,7 @@ def load_transaction_date_bounds(date_column):
             MAX("{date_column}")::date AS max_date
         FROM transactions;
         """,
-        "거래 날짜 범위를 불러오는 중 오류가 발생했습니다.",
-    )
+        "거래 날짜 범위를 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def load_ingredient_master(has_is_essential):
@@ -130,8 +126,7 @@ def load_ingredient_master(has_is_essential):
         FROM ingredient_master
         ORDER BY category, name;
         """,
-        "재료 마스터 데이터를 불러오는 중 오류가 발생했습니다.",
-    )
+        "재료 마스터 데이터를 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def load_stock_data(ingredient_id=None):
@@ -169,8 +164,7 @@ def load_stock_data(ingredient_id=None):
         {ingredient_filter}
         ORDER BY batches.expiration_date ASC, batches.id ASC;
         """,
-        "현재 재고 데이터를 불러오는 중 오류가 발생했습니다.",
-    )
+        "현재 재고 데이터를 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def load_transactions(date_column, start_date=None, end_date=None):
@@ -201,8 +195,7 @@ def load_transactions(date_column, start_date=None, end_date=None):
         {date_filter}
         ORDER BY {date_order};
         """,
-        "거래/지출 내역을 불러오는 중 오류가 발생했습니다.",
-    )
+        "거래/지출 내역을 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def load_sessions(start_date, end_date):
@@ -231,8 +224,7 @@ def load_sessions(start_date, end_date):
             sessions.memo
         ORDER BY sessions.session_date DESC, sessions.id DESC;
         """,
-        "세션 목록을 불러오는 중 오류가 발생했습니다.",
-    )
+        "세션 목록을 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def load_session_recipes(start_date, end_date):
@@ -261,8 +253,7 @@ def load_session_recipes(start_date, end_date):
             sessions.id DESC,
             recipes.name;
         """,
-        "세션별 레시피 데이터를 불러오는 중 오류가 발생했습니다.",
-    )
+        "세션별 레시피 데이터를 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def load_session_members(start_date, end_date):
@@ -290,8 +281,7 @@ def load_session_members(start_date, end_date):
             sessions.id DESC,
             members.name;
         """,
-        "세션별 참여 부원 데이터를 불러오는 중 오류가 발생했습니다.",
-    )
+        "세션별 참여 부원 데이터를 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def load_stock_deduction_logs():
@@ -322,8 +312,7 @@ def load_stock_deduction_logs():
             ON logs.stock_batch_id = batches.id
         ORDER BY logs.created_at DESC, logs.id DESC;
         """,
-        "재고 차감 이력을 불러오는 중 오류가 발생했습니다.",
-    )
+        "재고 차감 이력을 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def load_members():
@@ -339,8 +328,7 @@ def load_members():
         FROM members
         ORDER BY name;
         """,
-        "부원 목록을 불러오는 중 오류가 발생했습니다.",
-    )
+        "부원 목록을 불러오는 중 오류가 발생했습니다.", ttl=90)
 
 
 def dataframe_to_csv(dataframe):
@@ -493,6 +481,22 @@ selected_stock_ingredient_id = st.selectbox(
     format_func=lambda ingredient_id: ingredient_label_map[ingredient_id],
     key="export_stock_ingredient_filter",
 )
+
+# Lazy gate: do not load the (heavy) export datasets until the user opts in.
+# Filters above render first; data is only queried after this button is clicked.
+if not st.session_state.get("export_ready"):
+    if st.button(
+        "내보내기 데이터 불러오기",
+        type="primary",
+        key="export_load_btn",
+    ):
+        st.session_state["export_ready"] = True
+        st.rerun()
+    st.info(
+        "필터를 설정한 뒤 '내보내기 데이터 불러오기'를 누르면 데이터를 조회하고 "
+        "내보내기 옵션이 표시됩니다."
+    )
+    st.stop()
 
 stock_df = load_stock_data(selected_stock_ingredient_id)
 transactions_df = (

@@ -6,7 +6,7 @@ import streamlit as st
 from google import genai
 from sqlalchemy import text
 
-from asbo.core.database import get_connection, run_query
+from asbo.core.database import clear_data_caches, get_connection, run_query
 from asbo.features.session_detail import show_session_detail
 from asbo.services.gemini_service import GEMINI_MODEL as GEMINI_SUMMARY_MODEL, get_gemini_error_message
 from asbo.core.activity_logger import log_activity
@@ -427,6 +427,7 @@ def add_session(
                     )
 
                 session.commit()
+                clear_data_caches()
             except Exception:
                 session.rollback()
                 raise
@@ -557,6 +558,7 @@ def copy_baking_session(
                     )
 
                 session.commit()
+                clear_data_caches()
             except Exception:
                 session.rollback()
                 raise

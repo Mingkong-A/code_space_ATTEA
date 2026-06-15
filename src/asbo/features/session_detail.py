@@ -3,7 +3,7 @@ import streamlit as st
 from sqlalchemy import text
 
 from asbo.core.activity_logger import log_activity
-from asbo.core.database import get_connection, run_query
+from asbo.core.database import clear_data_caches, get_connection, run_query
 from asbo.core.permissions import has_role, PERMISSION_MSG
 from asbo.services.gemini_service import (
     GEMINI_MODEL as GEMINI_SUMMARY_MODEL,
@@ -503,6 +503,7 @@ def execute_fefo_deduction(session_id: int):
                     )
     
                 session.commit()
+                clear_data_caches()
             except Exception:
                 session.rollback()
                 raise
@@ -542,6 +543,7 @@ def update_session(session_id, session_date, title, status, memo):
                 },
             )
             session.commit()
+            clear_data_caches()
         return True
     except Exception:
         st.error("베이킹 세션 기본 정보를 수정하는 중 오류가 발생했습니다.")
@@ -566,6 +568,7 @@ def mark_session_completed(session_id: int):
                 },
             )
             session.commit()
+            clear_data_caches()
         return True
     except Exception:
         st.error("베이킹 세션을 완료 처리하는 중 오류가 발생했습니다.")
@@ -590,6 +593,7 @@ def add_session_member(session_id, member_id, role):
                 },
             )
             session.commit()
+            clear_data_caches()
         return True
     except Exception:
         st.error("참여 부원을 추가하는 중 오류가 발생했습니다.")
@@ -614,6 +618,7 @@ def remove_session_member(session_id, member_id):
                 },
             )
             session.commit()
+            clear_data_caches()
         return True
     except Exception:
         st.error("참여 부원을 제거하는 중 오류가 발생했습니다.")
@@ -638,6 +643,7 @@ def add_session_recipe(session_id, recipe_id, target_quantity):
                 },
             )
             session.commit()
+            clear_data_caches()
         return True
     except Exception:
         st.error("세션 레시피를 추가하는 중 오류가 발생했습니다.")
@@ -662,6 +668,7 @@ def remove_session_recipe(session_id, recipe_id):
                 },
             )
             session.commit()
+            clear_data_caches()
         return True
     except Exception:
         st.error("세션 레시피를 제거하는 중 오류가 발생했습니다.")
